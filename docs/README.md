@@ -1,0 +1,1 @@
+# WASTELAND Browser Test Build\n\nOpen the GitHub Pages site on Android or desktop. This is a single-player gameplay prototype for movement, camera switching, AI enemy encounters, supplies and extraction. Online co-op and Unity APK are not part of this browser test build yet.\n
