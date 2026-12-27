@@ -1,8 +1,8 @@
 using System.Collections;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
-using Unity.Netcode.Components;
 
 public class WastelandBootstrap : MonoBehaviour
 {
