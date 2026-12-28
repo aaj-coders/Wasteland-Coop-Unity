@@ -447,7 +447,7 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
         GUI.Label(new Rect(22,Screen.height-90,180,25),"FOOD      "+Mathf.CeilToInt(hunger));
         GUI.Label(new Rect(22,Screen.height-64,180,25),"WATER   "+Mathf.CeilToInt(thirst));
         GUI.Label(new Rect(22,Screen.height-38,180,25),"AMMO     "+ammo);
-        float x=Screen.width-126, y=Screen.height-160;
+        float x=Screen.width-126, y=Screen.height-250;
         if (GUI.Button(new Rect(x,y,112,52),"FIRE")) Attack();
         if (GUI.Button(new Rect(x,y+58,112,46),"EAT")) UseFood();
         if (Time.time<messageUntil) GUI.Label(new Rect(Screen.width*.38f,Screen.height-90,240,35),message);
