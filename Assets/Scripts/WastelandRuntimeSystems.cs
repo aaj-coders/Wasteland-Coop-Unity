@@ -229,6 +229,8 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
         }
         Part(root.transform,PrimitiveType.Cube,new Vector3(0,1.28f,-.48f),new Vector3(.52f,.56f,.2f),rustMat);
         Part(root.transform,PrimitiveType.Cube,new Vector3(0,1.9f,.01f),new Vector3(.48f,.13f,.5f),survivorGear);
+        foreach (var collider in root.GetComponentsInChildren<Collider>())
+            Destroy(collider);
     }
 
     GameObject Part(Transform parent, PrimitiveType type, Vector3 pos, Vector3 scale, Material mat)
