@@ -73,7 +73,7 @@ public sealed class WastelandRealAssetWorld : MonoBehaviour
             float x=(float)(rng.NextDouble()*142.0-71.0);
             float z=(float)(rng.NextDouble()*142.0-71.0);
             if (Mathf.Abs(x)<13f || Mathf.Abs(z)<8f) continue;
-            var p=new Placement(new Vector3(x,0,z),(float)rng.NextDouble()*360f,.9f+(float)rng.NextDouble()*.65f);
+            var p=new Placement(new Vector3(x,0,z),(float)rng.NextDouble()*360f,3.0f+(float)rng.NextDouble()*1.1f);
             if (i%3==0) pines.Add(p); else oaks.Add(p);
         }
         yield return StartCoroutine(LoadModel("tree-oak.glb", oaks));
@@ -93,9 +93,9 @@ public sealed class WastelandRealAssetWorld : MonoBehaviour
         yield return StartCoroutine(LoadModel("rock-largec.glb", rocksB));
 
         yield return StartCoroutine(LoadModel("tent-detailedclosed.glb", new List<Placement> {
-            new Placement(new Vector3(-19,0,39), 42, 1.45f),
-            new Placement(new Vector3(24,0,-43), 218, 1.3f),
-            new Placement(new Vector3(55,0,7), 95, 1.25f)
+            new Placement(new Vector3(-19,0,39), 42, 2.8f),
+            new Placement(new Vector3(24,0,-43), 218, 2.6f),
+            new Placement(new Vector3(55,0,7), 95, 2.5f)
         }));
         yield return StartCoroutine(LoadModel("fence-simple.glb", MakeFenceLine(new Vector3(-25,0,33), 8, 0f)));
         yield return StartCoroutine(LoadModel("barrel.glb", new List<Placement> {
@@ -117,8 +117,22 @@ public sealed class WastelandRealAssetWorld : MonoBehaviour
     List<Placement> MakeFenceLine(Vector3 start, int count, float yaw)
     {
         var result=new List<Placement>();
-        for(int i=0;i<count;i++) result.Add(new Placement(start+Quaternion.Euler(0,yaw,0)*new Vector3(i*2.1f,0,0),yaw,1));
+        for(int i=0;i<count;i++) result.Add(new Placement(start+Quaternion.Euler(0,yaw,0)*new Vector3(i*1.05f,0,0),yaw,1));
         return result;
+    }
+
+    void AddStaticMeshColliders(GameObject root)
+    {
+        // GLB imports are visual by default. Add one non-convex collider per static mesh
+        // so buildings, rocks, trees and vehicles have real world collision.
+        var filters=root.GetComponentsInChildren<MeshFilter>();
+        foreach(var filter in filters)
+        {
+            if(filter.sharedMesh==null) continue;
+            var collider=filter.GetComponent<MeshCollider>();
+            if(collider==null) collider=filter.gameObject.AddComponent<MeshCollider>();
+            collider.sharedMesh=filter.sharedMesh;
+        }
     }
 
     IEnumerator LoadModel(string fileName, List<Placement> placements)
@@ -154,6 +168,10 @@ public sealed class WastelandRealAssetWorld : MonoBehaviour
                 {
                     Debug.LogWarning("WASTELAND model instance incomplete: "+fileName);
                     Destroy(root);
+                }
+                else
+                {
+                    AddStaticMeshColliders(root);
                 }
             }
         }
