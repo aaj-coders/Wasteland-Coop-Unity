@@ -1,0 +1,320 @@
+using System.Collections;
+using UnityEngine;
+using Unity.Netcode;
+
+// Runtime content and mobile survival layer. Uses only built-in Unity APIs so it stays
+// compatible with the project's existing Unity 6 + URP + NGO package set.
+public sealed class WastelandRuntimeSystems : MonoBehaviour
+{
+    static WastelandRuntimeSystems instance;
+    Material groundMat, roadMat, concreteMat, rustMat, leafMat, glassMat;
+    float survivalTick;
+    int localScrap, localFood;
+    string notice = "Find supplies. Stay together.";
+    float noticeUntil;
+    bool worldBuilt;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Install()
+    {
+        if (instance != null) return;
+        var go = new GameObject("Wasteland Runtime Systems");
+        DontDestroyOnLoad(go);
+        instance = go.AddComponent<WastelandRuntimeSystems>();
+    }
+
+    IEnumerator Start()
+    {
+        // Bootstrap creates the procedural base world in Start; wait until it exists.
+        yield return new WaitForSeconds(1.4f);
+        BuildEnvironmentDetail();
+        while (true)
+        {
+            AttachPlayerSystems();
+            yield return new WaitForSeconds(1f);
+        }
+    }
+
+    Material MakeMaterial(Color color, float metallic, float smoothness, float scale)
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) shader = Shader.Find("Standard");
+        var m = new Material(shader);
+        m.color = color;
+        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
+        if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", MakeSurfaceTexture(color, scale));
+        else if (m.HasProperty("_MainTex")) m.mainTexture = MakeSurfaceTexture(color, scale);
+        return m;
+    }
+
+    Texture2D MakeSurfaceTexture(Color tint, float scale)
+    {
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        tex.name = "Procedural PBR Surface";
+        tex.wrapMode = TextureWrapMode.Repeat;
+        var pixels = new Color[size * size];
+        float[,] h = new float[size, size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float n = Mathf.PerlinNoise(x / (float)size * scale, y / (float)size * scale);
+            float grit = Mathf.PerlinNoise(x * .19f, y * .19f) * .12f;
+            h[x,y] = n;
+            float v = Mathf.Clamp(.72f + (n - .5f) * .48f + grit, .42f, 1.16f);
+            pixels[y * size + x] = new Color(tint.r * v, tint.g * v, tint.b * v, 1);
+        }
+        tex.SetPixels(pixels);
+        tex.Apply(true, true);
+        return tex;
+    }
+
+    void BuildEnvironmentDetail()
+    {
+        if (worldBuilt) return;
+        worldBuilt = true;
+        Random.InitState(71429);
+        groundMat = MakeMaterial(new Color(.25f,.27f,.23f), 0, .16f, 5);
+        roadMat = MakeMaterial(new Color(.075f,.082f,.078f), .04f, .2f, 8);
+        concreteMat = MakeMaterial(new Color(.34f,.34f,.31f), .08f, .22f, 4);
+        rustMat = MakeMaterial(new Color(.25f,.105f,.055f), .55f, .32f, 6);
+        leafMat = MakeMaterial(new Color(.12f,.19f,.105f), 0, .18f, 3);
+        glassMat = MakeMaterial(new Color(.045f,.12f,.14f), .45f, .72f, 2);
+
+        var ground = GameObject.Find("Terrain");
+        if (ground != null)
+        {
+            var renderer = ground.GetComponent<Renderer>();
+            if (renderer != null) renderer.sharedMaterial = groundMat;
+        }
+
+        // Scattered, deterministic set dressing: layered rubble, wrecks, barriers,
+        // street furniture and custom low-poly trees. All objects have colliders.
+        for (int i = 0; i < 110; i++)
+        {
+            Vector3 p = new Vector3(Random.Range(-82f,82f), 0, Random.Range(-82f,82f));
+            if (Mathf.Abs(p.x) < 9 || Mathf.Abs(p.x) < 8 && Mathf.Abs(p.z) < 16) continue;
+            float s = Random.Range(.35f, 1.8f);
+            var debris = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            debris.name = "Concrete rubble";
+            debris.transform.position = p + Vector3.up * s * .28f;
+            debris.transform.localScale = new Vector3(s * 1.8f, s * .55f, s);
+            debris.transform.rotation = Quaternion.Euler(Random.Range(-18,18), Random.Range(0,180), Random.Range(-12,12));
+            debris.GetComponent<Renderer>().sharedMaterial = i % 4 == 0 ? rustMat : concreteMat;
+        }
+
+        for (int i = 0; i < 13; i++)
+        {
+            Vector3 p = new Vector3(Random.Range(-70f,70f), 0, Random.Range(-70f,70f));
+            if (Mathf.Abs(p.x) < 14) p.x = Mathf.Sign(p.x == 0 ? 1 : p.x) * 18;
+            BuildWreck(p, Random.Range(0,360));
+        }
+
+        for (int i = 0; i < 65; i++)
+        {
+            Vector3 p = new Vector3(Random.Range(-78f,78f), 0, Random.Range(-78f,78f));
+            if (Mathf.Abs(p.x) < 10) continue;
+            BuildTree(p, Random.Range(.75f,1.45f));
+        }
+
+        for (int i = 0; i < 16; i++)
+        {
+            float z = -70 + i * 9.2f;
+            var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pole.name = "Bent streetlight";
+            pole.transform.position = new Vector3(i % 2 == 0 ? -8.4f : 8.4f, 3.1f, z);
+            pole.transform.localScale = new Vector3(.12f,3.1f,.12f);
+            pole.GetComponent<Renderer>().sharedMaterial = rustMat;
+            var lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            lamp.name = "Streetlight housing";
+            lamp.transform.position = pole.transform.position + new Vector3(.5f,2.9f,0);
+            lamp.transform.localScale = Vector3.one * .35f;
+            lamp.GetComponent<Renderer>().sharedMaterial = glassMat;
+        }
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(.28f,.32f,.34f);
+        RenderSettings.ambientEquatorColor = new Color(.19f,.2f,.18f);
+        RenderSettings.ambientGroundColor = new Color(.08f,.075f,.065f);
+    }
+
+    void BuildWreck(Vector3 p, float yaw)
+    {
+        var root = new GameObject("Abandoned vehicle");
+        root.transform.position = p + Vector3.up * .65f;
+        root.transform.rotation = Quaternion.Euler(Random.Range(-4,4), yaw, Random.Range(-7,7));
+        Part(root.transform, PrimitiveType.Cube, new Vector3(0,0,0), new Vector3(2.2f,.72f,4.1f), rustMat);
+        Part(root.transform, PrimitiveType.Cube, new Vector3(0,.63f,-.25f), new Vector3(1.75f,.72f,1.85f), concreteMat);
+        for (int x=-1; x<=1; x+=2)
+        for (int z=-1; z<=1; z+=2)
+        {
+            var wheel = Part(root.transform, PrimitiveType.Cylinder, new Vector3(x*1.08f,-.28f,z*1.3f), new Vector3(.72f,.28f,.72f), roadMat);
+            wheel.transform.localRotation = Quaternion.Euler(0,0,90);
+        }
+    }
+
+    void BuildTree(Vector3 p, float scale)
+    {
+        var root = new GameObject("Dead wasteland tree");
+        root.transform.position = p;
+        var trunk = Part(root.transform, PrimitiveType.Cylinder, Vector3.up*1.25f*scale, new Vector3(.24f,1.35f,.24f)*scale, rustMat);
+        trunk.transform.rotation = Quaternion.Euler(Random.Range(-9,9),0,Random.Range(-13,13));
+        for (int b=0;b<4;b++)
+        {
+            var branch = Part(root.transform, PrimitiveType.Cylinder, Vector3.up*(2.1f+b*.18f)*scale + new Vector3((b%2==0?1:-1)*.48f,0,0)*scale,
+                new Vector3(.11f,.82f,.11f)*scale, rustMat);
+            branch.transform.rotation = Quaternion.Euler(0,0,(b%2==0?-1:1)*48);
+        }
+        for (int k=0;k<3;k++)
+        {
+            var canopy = Part(root.transform, PrimitiveType.Sphere, new Vector3(Random.Range(-.8f,.8f),2.8f+Random.Range(-.25f,.5f),Random.Range(-.7f,.7f))*scale,
+                Vector3.one*Random.Range(.55f,1.05f)*scale, leafMat);
+        }
+    }
+
+    GameObject Part(Transform parent, PrimitiveType type, Vector3 pos, Vector3 scale, Material mat)
+    {
+        var o = GameObject.CreatePrimitive(type);
+        o.transform.SetParent(parent, false);
+        o.transform.localPosition = pos;
+        o.transform.localScale = scale;
+        o.GetComponent<Renderer>().sharedMaterial = mat;
+        return o;
+    }
+
+    void AttachPlayerSystems()
+    {
+        var players = FindObjectsOfType<NetworkPlayer>();
+        foreach (var p in players)
+            if (p.IsOwner && p.GetComponent<WastelandSurvivorRuntime>() == null)
+                p.gameObject.AddComponent<WastelandSurvivorRuntime>().Configure(this, true);
+        // Solo mode player is not a NetworkPlayer.
+        var solo = GameObject.Find("Solo Survivor");
+        if (solo != null && solo.GetComponent<WastelandSurvivorRuntime>() == null)
+            solo.AddComponent<WastelandSurvivorRuntime>().Configure(this, false);
+    }
+
+    public void Notify(string message)
+    {
+        notice = message;
+        noticeUntil = Time.time + 3.5f;
+    }
+
+    public void AddLoot(bool food)
+    {
+        if (food) { localFood++; Notify("Food collected  •  " + localFood); }
+        else { localScrap++; Notify("Scrap collected  •  " + localScrap); }
+    }
+
+    void OnGUI()
+    {
+        if (Time.time < noticeUntil)
+        {
+            GUI.color = new Color(1,.82f,.58f,1);
+            GUI.Box(new Rect(Screen.width*.25f, 18, Screen.width*.5f, 42), notice);
+            GUI.color = Color.white;
+        }
+    }
+}
+
+public sealed class WastelandSurvivorRuntime : MonoBehaviour
+{
+    WastelandRuntimeSystems systems;
+    bool networked;
+    float health = 100, hunger = 100, thirst = 100;
+    float attackCooldown;
+    int ammo = 24;
+    string message = "";
+    float messageUntil;
+    int lookFinger = -1;
+    Vector2 lastLook;
+    float yaw, pitch = 12;
+
+    public void Configure(WastelandRuntimeSystems owner, bool isNetworked)
+    {
+        systems = owner;
+        networked = isNetworked;
+        yaw = transform.eulerAngles.y;
+    }
+
+    void Update()
+    {
+        if (systems == null) return;
+        hunger = Mathf.Max(0, hunger - Time.deltaTime * .055f);
+        thirst = Mathf.Max(0, thirst - Time.deltaTime * .085f);
+        if (hunger <= 0 || thirst <= 0) health = Mathf.Max(0, health - Time.deltaTime * 1.1f);
+        attackCooldown -= Time.deltaTime;
+
+        // Right-half drag rotates the local view; left-half drag provides a virtual stick.
+        Vector2 move = Vector2.zero;
+        for (int i=0;i<Input.touchCount;i++)
+        {
+            Touch t = Input.GetTouch(i);
+            if (t.position.x < Screen.width*.48f)
+            {
+                if (t.phase == TouchPhase.Began) { moveFinger = t.fingerId; moveOrigin = t.position; }
+                if (t.fingerId == moveFinger) move = Vector2.ClampMagnitude((t.position-moveOrigin)/85f,1);
+                if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) moveFinger = -1;
+            }
+            else
+            {
+                if (t.phase == TouchPhase.Began) { lookFinger=t.fingerId; lastLook=t.position; }
+                if (t.fingerId == lookFinger && t.phase == TouchPhase.Moved)
+                {
+                    Vector2 delta=t.position-lastLook; lastLook=t.position;
+                    WastelandBootstrap.LookInput += new Vector2(delta.x,delta.y)*.035f;
+                }
+                if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) lookFinger=-1;
+            }
+        }
+        if (moveFinger >= 0) WastelandBootstrap.MoveInput = move;
+    }
+    int moveFinger = -1;
+    Vector2 moveOrigin;
+
+    public void Attack()
+    {
+        if (attackCooldown > 0 || ammo <= 0) return;
+        attackCooldown = .34f; ammo--;
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        RaycastHit hit;
+        if (Physics.Raycast(cam.transform.position, cam.transform.forward, out hit, 32f))
+        {
+            var enemy = hit.collider.GetComponentInParent<WastelandEnemy>();
+            if (enemy != null)
+            {
+                if (networked) enemy.SendMessage("Damage", 35, SendMessageOptions.DontRequireReceiver);
+                else enemy.SendMessage("Damage", 35, SendMessageOptions.DontRequireReceiver);
+                Show("Hit confirmed");
+            }
+            else if (hit.collider.GetComponent<LootCrate>() != null) Show("Supply crate nearby");
+        }
+    }
+
+    public void UseFood()
+    {
+        if (systems == null) return;
+        hunger = Mathf.Min(100,hunger+32); thirst = Mathf.Min(100,thirst+8);
+        Show("Rations used");
+    }
+    void Show(string s) { message=s; messageUntil=Time.time+1.5f; }
+
+    void OnGUI()
+    {
+        if (systems == null) return;
+        GUI.skin.label.fontSize = Mathf.Clamp(Screen.width/42, 14, 22);
+        GUI.skin.button.fontSize = Mathf.Clamp(Screen.width/48, 13, 20);
+        GUI.color = new Color(.06f,.07f,.065f,.82f);
+        GUI.Box(new Rect(12,Screen.height-124,190,108),"");
+        GUI.color = Color.white;
+        GUI.Label(new Rect(22,Screen.height-116,180,25),"HEALTH  "+Mathf.CeilToInt(health));
+        GUI.Label(new Rect(22,Screen.height-90,180,25),"FOOD      "+Mathf.CeilToInt(hunger));
+        GUI.Label(new Rect(22,Screen.height-64,180,25),"WATER   "+Mathf.CeilToInt(thirst));
+        GUI.Label(new Rect(22,Screen.height-38,180,25),"AMMO     "+ammo);
+        float x=Screen.width-126, y=Screen.height-160;
+        if (GUI.Button(new Rect(x,y,112,52),"FIRE")) Attack();
+        if (GUI.Button(new Rect(x,y+58,112,46),"EAT")) UseFood();
+        if (Time.time<messageUntil) GUI.Label(new Rect(Screen.width*.38f,Screen.height-90,240,35),message);
+    }
+}
