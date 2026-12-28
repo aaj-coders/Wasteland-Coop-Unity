@@ -13,6 +13,7 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
     string notice = "Find supplies. Stay together.";
     float noticeUntil;
     bool worldBuilt;
+    bool soloContentSpawned;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Install()
@@ -190,8 +191,46 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
                 p.gameObject.AddComponent<WastelandSurvivorRuntime>().Configure(this, true);
         // Solo mode player is not a NetworkPlayer.
         var solo = GameObject.Find("Solo Survivor");
-        if (solo != null && solo.GetComponent<WastelandSurvivorRuntime>() == null)
-            solo.AddComponent<WastelandSurvivorRuntime>().Configure(this, false);
+        if (solo != null)
+        {
+            if (solo.GetComponent<WastelandSurvivorRuntime>() == null)
+                solo.AddComponent<WastelandSurvivorRuntime>().Configure(this, false);
+            if (!soloContentSpawned) { soloContentSpawned = true; SpawnSoloContent(solo.transform); }
+        }
+    }
+
+    void SpawnSoloContent(Transform player)
+    {
+        var enemyMat = MakeMaterial(new Color(.29f,.22f,.18f), .02f, .12f, 3);
+        var supplyMat = MakeMaterial(new Color(.52f,.34f,.12f), .28f, .3f, 4);
+        for (int i=0;i<7;i++)
+        {
+            Vector2 ring = Random.insideUnitCircle.normalized * Random.Range(18f,42f);
+            var enemy = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            enemy.name = "Wanderer";
+            enemy.transform.position = player.position + new Vector3(ring.x,1,ring.y);
+            enemy.transform.localScale = new Vector3(.9f,1.05f,.9f);
+            enemy.GetComponent<Renderer>().sharedMaterial = enemyMat;
+            Destroy(enemy.GetComponent<CapsuleCollider>());
+            enemy.AddComponent<CharacterController>();
+            enemy.AddComponent<WastelandOfflineEnemy>();
+        }
+        for (int i=0;i<12;i++)
+        {
+            Vector2 ring = Random.insideUnitCircle * 55f;
+            var pickup = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pickup.name = i%3==0 ? "Ration Pack" : "Salvage";
+            pickup.transform.position = new Vector3(ring.x,.55f,ring.y);
+            pickup.transform.localScale = new Vector3(.7f,.55f,.7f);
+            pickup.GetComponent<Renderer>().sharedMaterial = supplyMat;
+            var box = pickup.GetComponent<BoxCollider>();
+            box.isTrigger = true;
+            var body = pickup.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+            pickup.AddComponent<WastelandSupplyPickup>().food = i%3==0;
+        }
+        Notify("Scavenge supplies. Avoid the wanderers.");
     }
 
     public void Notify(string message)
@@ -302,7 +341,23 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
         {
             var enemy = hit.collider.GetComponentInParent<WastelandEnemy>();
             if (enemy != null) { enemy.SendMessage("Damage", 35, SendMessageOptions.DontRequireReceiver); Show("Hit confirmed"); }
+            var offlineEnemy = hit.collider.GetComponentInParent<WastelandOfflineEnemy>();
+            if (offlineEnemy != null) { offlineEnemy.Damage(35); Show("Hit confirmed"); }
         }
+    }
+
+    public void CollectScrap() { Show("Scrap collected"); }
+
+    public void CollectFood()
+    {
+        hunger = Mathf.Min(100,hunger+22);
+        thirst = Mathf.Min(100,thirst+18);
+        Show("Rations collected");
+    }
+
+    public void TakeLocalDamage(float amount)
+    {
+        if (!networked) health = Mathf.Max(0, health-amount);
     }
 
     public void UseFood()
@@ -334,5 +389,49 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
         if (GUI.Button(new Rect(x,y,112,52),"FIRE")) Attack();
         if (GUI.Button(new Rect(x,y+58,112,46),"EAT")) UseFood();
         if (Time.time<messageUntil) GUI.Label(new Rect(Screen.width*.38f,Screen.height-90,240,35),message);
+    }
+}
+
+public sealed class WastelandOfflineEnemy : MonoBehaviour
+{
+    Transform target;
+    CharacterController controller;
+    float hp=80, attackClock;
+    void Start() { controller=GetComponent<CharacterController>(); var p=GameObject.Find("Solo Survivor"); if(p!=null) target=p.transform; }
+    void Update()
+    {
+        if(target==null) { var p=GameObject.Find("Solo Survivor"); if(p!=null) target=p.transform; else return; }
+        Vector3 delta=target.position-transform.position; delta.y=0;
+        float distance=delta.magnitude;
+        if(distance>1.8f)
+        {
+            Vector3 dir=delta.normalized;
+            controller.Move((dir*2.25f+Vector3.down*2f)*Time.deltaTime);
+            if(dir.sqrMagnitude>.01f) transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.LookRotation(dir),7f*Time.deltaTime);
+        }
+        else
+        {
+            attackClock-=Time.deltaTime;
+            if(attackClock<=0) { attackClock=1.25f; var player=target.GetComponent<WastelandSurvivorRuntime>(); if(player!=null) player.TakeLocalDamage(7); }
+        }
+    }
+    public void Damage(int amount)
+    {
+        hp-=amount;
+        if(hp<=0) { Destroy(gameObject); }
+    }
+}
+
+public sealed class WastelandSupplyPickup : MonoBehaviour
+{
+    public bool food;
+    void OnTriggerEnter(Collider other)
+    {
+        var player=other.GetComponent<WastelandSurvivorRuntime>();
+        if(player==null) player=other.GetComponentInParent<WastelandSurvivorRuntime>();
+        if(player==null) return;
+        if(food) player.CollectFood();
+        else player.SendMessage("CollectScrap",SendMessageOptions.DontRequireReceiver);
+        Destroy(gameObject);
     }
 }
