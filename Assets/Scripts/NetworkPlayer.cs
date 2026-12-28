@@ -5,6 +5,9 @@ using UnityEngine;
 public class NetworkPlayer : NetworkBehaviour
 {
     public NetworkVariable<int> Health = new(100);
+    public NetworkVariable<float> Hunger = new(100f);
+    public NetworkVariable<float> Thirst = new(100f);
+    float survivalClock;
     CharacterController motor;
     Transform camPivot;
     Camera playerCamera;
@@ -26,8 +29,20 @@ public class NetworkPlayer : NetworkBehaviour
 
     void Update()
     {
-        if (!IsSpawned || !IsOwner) return;
-        if (Health.Value <= 0) return;
+        if (!IsSpawned) return;
+        if (IsServer && Health.Value > 0)
+        {
+            survivalClock += Time.deltaTime;
+            if (survivalClock >= 1f)
+            {
+                survivalClock = 0f;
+                Hunger.Value = Mathf.Max(0f, Hunger.Value - .045f);
+                Thirst.Value = Mathf.Max(0f, Thirst.Value - .075f);
+                if (Hunger.Value <= 0f || Thirst.Value <= 0f)
+                    Health.Value = Mathf.Max(0, Health.Value - 1);
+            }
+        }
+        if (!IsOwner || Health.Value <= 0) return;
         float h = Input.GetAxisRaw("Horizontal") + WastelandBootstrap.MoveInput.x;
         float v = Input.GetAxisRaw("Vertical") + WastelandBootstrap.MoveInput.y;
         Vector2 move = Vector2.ClampMagnitude(new Vector2(h, v), 1f);
@@ -75,6 +90,14 @@ public class NetworkPlayer : NetworkBehaviour
             if (delta.magnitude < 2.8f && Vector3.Dot(transform.forward, delta.normalized) > .1f)
                 enemy.Damage(35);
         }
+    }
+
+    [ServerRpc]
+    public void ConsumeFoodServerRpc()
+    {
+        if (Health.Value <= 0) return;
+        Hunger.Value = Mathf.Min(100f, Hunger.Value + 32f);
+        Thirst.Value = Mathf.Min(100f, Thirst.Value + 8f);
     }
 
     public void TakeDamage(int amount)

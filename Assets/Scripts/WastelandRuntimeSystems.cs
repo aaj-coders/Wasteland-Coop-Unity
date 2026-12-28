@@ -240,9 +240,22 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
     void Update()
     {
         if (systems == null) return;
-        hunger = Mathf.Max(0, hunger - Time.deltaTime * .055f);
-        thirst = Mathf.Max(0, thirst - Time.deltaTime * .085f);
-        if (hunger <= 0 || thirst <= 0) health = Mathf.Max(0, health - Time.deltaTime * 1.1f);
+        if (networked)
+        {
+            var net = GetComponent<NetworkPlayer>();
+            if (net != null)
+            {
+                health = net.Health.Value;
+                hunger = net.Hunger.Value;
+                thirst = net.Thirst.Value;
+            }
+        }
+        else
+        {
+            hunger = Mathf.Max(0, hunger - Time.deltaTime * .055f);
+            thirst = Mathf.Max(0, thirst - Time.deltaTime * .085f);
+            if (hunger <= 0 || thirst <= 0) health = Mathf.Max(0, health - Time.deltaTime * 1.1f);
+        }
         attackCooldown -= Time.deltaTime;
 
         // Right-half drag rotates the local view; left-half drag provides a virtual stick.
@@ -295,7 +308,12 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
     public void UseFood()
     {
         if (systems == null) return;
-        hunger = Mathf.Min(100,hunger+32); thirst = Mathf.Min(100,thirst+8);
+        if (networked)
+        {
+            var net = GetComponent<NetworkPlayer>();
+            if (net != null) net.ConsumeFoodServerRpc();
+        }
+        else { hunger = Mathf.Min(100,hunger+32); thirst = Mathf.Min(100,thirst+8); }
         Show("Rations used");
     }
     void Show(string s) { message=s; messageUntil=Time.time+1.5f; }
