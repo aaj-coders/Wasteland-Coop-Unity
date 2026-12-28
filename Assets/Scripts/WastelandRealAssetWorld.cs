@@ -52,6 +52,19 @@ public sealed class WastelandRealAssetWorld : MonoBehaviour
             new Placement(new Vector3(48,0,34), 188, 2.8f)
         }));
 
+        // Abandoned civilian vehicles provide recognizable street-scale landmarks.
+        yield return StartCoroutine(LoadModel("van.glb", new List<Placement> {
+            new Placement(new Vector3(-16,0,-22), 78, 1.65f),
+            new Placement(new Vector3(29,0,18), 252, 1.55f)
+        }));
+        yield return StartCoroutine(LoadModel("sedan.glb", new List<Placement> {
+            new Placement(new Vector3(13,0,-34), 165, 1.55f),
+            new Placement(new Vector3(-42,0,4), 345, 1.45f)
+        }));
+        yield return StartCoroutine(LoadModel("garbage-truck.glb", new List<Placement> {
+            new Placement(new Vector3(42,0,52), 205, 1.5f)
+        }));
+
         // Mixed tree lines around the playable streets, leaving the central road open.
         var oaks = new List<Placement>();
         var pines = new List<Placement>();

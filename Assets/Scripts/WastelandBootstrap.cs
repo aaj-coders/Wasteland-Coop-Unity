@@ -63,27 +63,7 @@ public class WastelandBootstrap : MonoBehaviour
         Cube("Broken road", new Vector3(0,-.05f,0), new Vector3(13,.12f,180), asphalt);
         var marking = Mat(new Color(.65f,.59f,.42f));
         for (int i=0;i<18;i++) Cube("Road marking", new Vector3(0,.02f,-75+i*9), new Vector3(.22f,.025f,4), marking);
-        for (int i=0;i<22;i++)
-        {
-            float x = (i%2==0 ? -1 : 1) * Random.Range(12f,52f);
-            float z = Random.Range(-75f,75f), h = Random.Range(5f,15f);
-            var b = Cube("Ruined concrete block", new Vector3(x,h/2f,z), new Vector3(Random.Range(7f,13f),h,Random.Range(7f,14f)), concrete);
-            if (i%3==0) Cube("Exposed rusted beam", b.transform.position+new Vector3(0,h*.52f,0), new Vector3(1.2f,.45f,b.transform.localScale.z+1), rust);
-            for (int w=0;w<3;w++) Cube("Dark window", new Vector3(x+(w-1)*2.4f,h*.55f,z-b.transform.localScale.z*.51f-.04f), new Vector3(1.5f,1.7f,.08f), glass);
-        }
-        for (int i=0;i<90;i++)
-        {
-            Vector3 p = new Vector3(Random.Range(-78f,78f),0,Random.Range(-78f,78f));
-            if (Mathf.Abs(p.x)<9 || Mathf.Abs(p.z)<8) continue;
-            var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            trunk.name="Dead tree trunk"; trunk.transform.position=p+Vector3.up*1.3f;
-            trunk.transform.localScale=new Vector3(.35f,1.3f,.35f); trunk.GetComponent<Renderer>().sharedMaterial=rust;
-            var crown=GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            crown.name="Overgrown canopy"; crown.transform.position=p+Vector3.up*3.1f;
-            crown.transform.localScale=Vector3.one*Random.Range(2.2f,4f); crown.GetComponent<Renderer>().sharedMaterial=foliage;
-        }
-        Cube("Safehouse", new Vector3(0,1.5f,16), new Vector3(9,3,7), concrete);
-        Cube("Safehouse roof", new Vector3(0,3.2f,16), new Vector3(9.6f,.4f,7.6f), rust);
+        
         RenderSettings.skybox = null;
         var view = new GameObject("World Preview Camera");
         view.tag = "MainCamera";
