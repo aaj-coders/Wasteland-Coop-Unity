@@ -11,58 +11,35 @@ var target_yaw := 0.0
 var look_touch_id := -1
 var camera_first_person := false
 var sync_timer := 0.0
+var character_visual: Node3D
+var animation_name: StringName = &""
 
 func _ready() -> void:
 	target_position = global_position
 	var collision := CollisionShape3D.new()
 	var capsule_shape := CapsuleShape3D.new()
-	capsule_shape.radius = 0.38
+	capsule_shape.radius = 0.34
 	capsule_shape.height = 1.8
 	collision.shape = capsule_shape
 	collision.position.y = 0.9
 	add_child(collision)
 
-	var torso := MeshInstance3D.new()
-	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.37
-	torso_mesh.height = 1.35
-	torso.mesh = torso_mesh
-	torso.position.y = 0.92
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.35, 0.40, 0.36)
-	body_mat.roughness = 0.85
-	torso.material_override = body_mat
-	add_child(torso)
-
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.25
-	head_mesh.height = 0.5
-	head.mesh = head_mesh
-	head.position = Vector3(0, 1.78, 0)
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color(0.62, 0.48, 0.35)
-	head.material_override = head_mat
-	add_child(head)
-
-	var pack := MeshInstance3D.new()
-	var pack_mesh := BoxMesh.new()
-	pack_mesh.size = Vector3(0.55, 0.65, 0.28)
-	pack.mesh = pack_mesh
-	pack.position = Vector3(0, 1.0, 0.34)
-	pack.material_override = body_mat
-	add_child(pack)
+	character_visual = Node3D.new()
+	character_visual.name = "HumanoidVisual"
+	character_visual.set_script(load("res://scripts/humanoid_visual.gd"))
+	character_visual.set("hostile", false)
+	add_child(character_visual)
 
 	camera_pivot = Node3D.new()
-	camera_pivot.position.y = 1.45
+	camera_pivot.position.y = 1.48
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0, 0.55, 4.8)
+	camera.position = Vector3(0, 0.52, 4.8)
 	camera.rotation.x = deg_to_rad(-8.0)
+	camera.near = 0.05
+	camera.far = 95.0
 	camera.current = is_local_player
 	camera_pivot.add_child(camera)
-	if not is_local_player:
-		camera.visible = false
 
 func _physics_process(delta: float) -> void:
 	if not is_local_player:
@@ -86,8 +63,9 @@ func _physics_process(delta: float) -> void:
 	elif Input.is_action_just_pressed("jump"):
 		velocity.y = 7.0
 	move_and_slide()
-	camera_pivot.rotation = Vector3(pitch, yaw, 0.0)
+	camera_pivot.rotation = Vector3(pitch, 0.0, 0.0)
 	rotation.y = yaw
+	_update_character_animation(Vector2(velocity.x, velocity.z).length())
 	sync_timer += delta
 	if sync_timer >= 0.08:
 		sync_timer = 0.0
@@ -95,6 +73,20 @@ func _physics_process(delta: float) -> void:
 			game.send_player_state(multiplayer.get_unique_id(), global_position, rotation.y)
 	if game and game.extraction:
 		game._process_extraction()
+
+func _update_character_animation(horizontal_speed: float) -> void:
+	if character_visual == null:
+		return
+	var desired: StringName = &"idle-subtle"
+	if not is_on_floor():
+		desired = &"jump-2"
+	elif horizontal_speed > 6.0:
+		desired = &"sprint"
+	elif horizontal_speed > 0.45:
+		desired = &"walk"
+	if desired != animation_name:
+		animation_name = desired
+		character_visual.call("play_motion", desired, 1.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_local_player:
@@ -130,14 +122,19 @@ func set_remote_target(pos: Vector3, new_yaw: float) -> void:
 
 func _process(delta: float) -> void:
 	if not is_local_player:
+		var previous_position := global_position
 		global_position = global_position.lerp(target_position, minf(1.0, delta * 12.0))
 		rotation.y = lerp_angle(rotation.y, target_yaw, minf(1.0, delta * 12.0))
+		var remote_speed := previous_position.distance_to(global_position) / maxf(delta, 0.001)
+		_update_character_animation(remote_speed)
 
 func toggle_camera() -> void:
 	camera_first_person = not camera_first_person
 	if camera_first_person:
 		camera.position = Vector3(0, 0.1, 0.08)
 		camera.rotation.x = deg_to_rad(-2.0)
+		character_visual.scale = Vector3.ZERO
 	else:
-		camera.position = Vector3(0, 0.55, 4.8)
+		camera.position = Vector3(0, 0.52, 4.8)
 		camera.rotation.x = deg_to_rad(-8.0)
+		character_visual.scale = Vector3.ONE

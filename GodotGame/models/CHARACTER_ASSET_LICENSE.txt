@@ -1,0 +1,4 @@
+Realistic Male Character (animated GLB)
+Source: https://mint.gg/free-3d-models/realistic-male-character
+License: CC0 1.0 Universal (public domain dedication).
+The shipped GLB retains only idle, walk, jog, sprint and jump animations.

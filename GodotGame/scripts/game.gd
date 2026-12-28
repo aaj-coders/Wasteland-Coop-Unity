@@ -3,6 +3,8 @@ extends Node3D
 const PORT := 7777
 const MAX_PLAYERS := 8
 const MODEL_DIR := "res://models/"
+const CHUNK_SIZE := 56.0
+const CHUNK_RADIUS := 1
 var world_root: Node3D
 var ui_layer: CanvasLayer
 var menu_panel: PanelContainer
@@ -24,6 +26,9 @@ var game_active := false
 var peer: ENetMultiplayerPeer
 var extraction: Node3D
 var rng := RandomNumberGenerator.new()
+var loaded_chunks: Dictionary = {}
+var stream_timer := 0.0
+var model_cache: Dictionary = {}
 
 func _ready() -> void:
 	rng.randomize()
@@ -39,6 +44,10 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 func _process(delta: float) -> void:
+	stream_timer += delta
+	if stream_timer >= 0.35:
+		stream_timer = 0.0
+		_update_world_streaming()
 	if not game_active:
 		return
 	elapsed += delta
@@ -84,7 +93,7 @@ func _build_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.48, 0.43, 0.34)
-	env.fog_density = 0.0018
+	env.fog_density = 0.0034
 	env_node.environment = env
 	add_child(env_node)
 
@@ -92,7 +101,7 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
 	sun.light_energy = 1.25
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 65.0
+	sun.directional_shadow_max_distance = 38.0
 	add_child(sun)
 
 func _mat(color: Color, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
@@ -101,6 +110,22 @@ func _mat(color: Color, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D
 	m.roughness = roughness
 	m.metallic = metallic
 	return m
+
+
+func _make_ground_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.albedo_texture = load("res://textures/Ground012_1K-JPG_Color.jpg") as Texture2D
+	material.normal_enabled = true
+	material.normal_texture = load("res://textures/Ground012_1K-JPG_NormalGL.jpg") as Texture2D
+	material.normal_scale = 0.72
+	material.roughness = 1.0
+	material.roughness_texture = load("res://textures/Ground012_1K-JPG_Roughness.jpg") as Texture2D
+	material.ao_enabled = true
+	material.ao_texture = load("res://textures/Ground012_1K-JPG_AmbientOcclusion.jpg") as Texture2D
+	material.ao_light_affect = 0.55
+	material.uv1_scale = Vector3(70.0, 70.0, 1.0)
+	return material
 
 func _build_world() -> void:
 	world_root = Node3D.new()
@@ -114,7 +139,7 @@ func _build_world() -> void:
 	plane.subdivide_depth = 4
 	ground.mesh = plane
 	ground.position.y = -0.22
-	ground.material_override = _mat(Color(0.24, 0.29, 0.20))
+	ground.material_override = _make_ground_material()
 	world_root.add_child(ground)
 
 	var ground_body := StaticBody3D.new()
@@ -138,20 +163,6 @@ func _build_world() -> void:
 	_add_model("van.glb", Vector3(43, 0, -23), 1.6, 2.0)
 	_add_model("workbench.glb", Vector3(-27, 0, -44), 1.4, 0.0)
 
-	for i in range(72):
-		var x := rng.randf_range(-125, 125)
-		var z := rng.randf_range(-125, 125)
-		if Vector2(x, z).length() < 19.0 or (absf(x) < 11 and z < 10 and z > -115):
-			continue
-		var tree_name := "tree-pinedefaulta.glb" if i % 3 != 0 else "tree-oak.glb"
-		_add_model(tree_name, Vector3(x, 0, z), rng.randf_range(0.75, 1.35), rng.randf_range(-PI, PI))
-
-	for i in range(34):
-		var x := rng.randf_range(-110, 110)
-		var z := rng.randf_range(-110, 110)
-		if Vector2(x, z).length() < 12.0:
-			continue
-		_add_model("rock-largea.glb" if i % 2 == 0 else "rock-largec.glb", Vector3(x, 0, z), rng.randf_range(0.5, 1.6), rng.randf_range(-PI, PI))
 
 	for i in range(9):
 		var p := Vector3(rng.randf_range(-48, 48), 0, rng.randf_range(-92, 24))
@@ -162,6 +173,59 @@ func _build_world() -> void:
 
 	extraction = _make_extraction(Vector3(0, 0, -112))
 	world_root.add_child(extraction)
+	_update_world_streaming()
+
+func _update_world_streaming() -> void:
+	if not is_instance_valid(world_root):
+		return
+	var focus := Vector3.ZERO
+	if is_instance_valid(local_player):
+		focus = local_player.global_position
+	var center_x := int(floor(focus.x / CHUNK_SIZE))
+	var center_z := int(floor(focus.z / CHUNK_SIZE))
+	var desired: Dictionary = {}
+	for x in range(center_x - CHUNK_RADIUS, center_x + CHUNK_RADIUS + 1):
+		for z in range(center_z - CHUNK_RADIUS, center_z + CHUNK_RADIUS + 1):
+			if absf(float(x) * CHUNK_SIZE) > 140.0 or absf(float(z) * CHUNK_SIZE) > 140.0:
+				continue
+			var coord := Vector2i(x, z)
+			desired[coord] = true
+			if not loaded_chunks.has(coord):
+				_load_world_chunk(coord)
+	for coord in loaded_chunks.keys():
+		if not desired.has(coord):
+			var old_chunk: Node3D = loaded_chunks[coord]
+			if is_instance_valid(old_chunk):
+				old_chunk.queue_free()
+			loaded_chunks.erase(coord)
+
+func _load_world_chunk(coord: Vector2i) -> void:
+	var chunk := Node3D.new()
+	chunk.name = "WorldChunk_%d_%d" % [coord.x, coord.y]
+	world_root.add_child(chunk)
+	loaded_chunks[coord] = chunk
+	var chunk_rng := RandomNumberGenerator.new()
+	chunk_rng.seed = abs(hash(coord)) + 1
+	for i in range(5):
+		var x := float(coord.x) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
+		var z := float(coord.y) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
+		if absf(x) > 136.0 or absf(z) > 136.0:
+			continue
+		if Vector2(x, z).length() < 19.0 or (absf(x) < 12.0 and z < 12.0 and z > -120.0):
+			continue
+		var tree_name := "tree-pinedefaulta.glb" if i % 3 != 0 else "tree-oak.glb"
+		var tree_scale := chunk_rng.randf_range(0.78, 1.28)
+		var tree_yaw := chunk_rng.randf_range(-PI, PI)
+		_add_model(tree_name, Vector3(x, 0.0, z), tree_scale, tree_yaw, chunk)
+	for i in range(3):
+		var x := float(coord.x) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
+		var z := float(coord.y) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
+		if absf(x) > 136.0 or absf(z) > 136.0 or Vector2(x, z).length() < 13.0:
+			continue
+		var rock_name := "rock-largea.glb" if i % 2 == 0 else "rock-largec.glb"
+		var rock_scale := chunk_rng.randf_range(0.55, 1.45)
+		var rock_yaw := chunk_rng.randf_range(-PI, PI)
+		_add_model(rock_name, Vector3(x, 0.0, z), rock_scale, rock_yaw, chunk)
 
 func _add_road(pos: Vector3, size: Vector3) -> void:
 	var mesh := MeshInstance3D.new()
@@ -172,28 +236,44 @@ func _add_road(pos: Vector3, size: Vector3) -> void:
 	mesh.material_override = _mat(Color(0.19, 0.19, 0.17))
 	world_root.add_child(mesh)
 
-func _add_model(file_name: String, pos: Vector3, scale_value: float, yaw: float) -> void:
+func _add_model(
+	file_name: String, pos: Vector3, scale_value: float, yaw: float, parent: Node3D = null
+) -> void:
 	var path := MODEL_DIR + file_name
-	if ResourceLoader.exists(path):
-		var packed = load(path)
-		if packed is PackedScene:
-			var instance = packed.instantiate()
-			if instance is Node3D:
-				instance.position = pos
-				instance.rotation.y = yaw
-				instance.scale = Vector3.ONE * scale_value
-				world_root.add_child(instance)
-				return
-	_add_fallback_prop(pos, scale_value, file_name)
+	var target_parent: Node3D = parent if parent != null else world_root
+	if not model_cache.has(file_name):
+		if ResourceLoader.exists(path):
+			var loaded_resource: Resource = load(path)
+			model_cache[file_name] = loaded_resource if loaded_resource is PackedScene else null
+		else:
+			model_cache[file_name] = null
+	var packed: PackedScene = model_cache.get(file_name) as PackedScene
+	if packed != null:
+		var instance := packed.instantiate()
+		if instance is Node3D:
+			instance.position = pos
+			instance.rotation.y = yaw
+			instance.scale = Vector3.ONE * scale_value
+			for item in instance.find_children("*", "GeometryInstance3D", true, false):
+				var geometry := item as GeometryInstance3D
+				geometry.visibility_range_end = 100.0
+			target_parent.add_child(instance)
+			return
+	_add_fallback_prop(pos, scale_value, file_name, target_parent)
 
-func _add_fallback_prop(pos: Vector3, scale_value: float, kind: String) -> void:
+func _add_fallback_prop(
+	pos: Vector3, scale_value: float, _kind: String, parent: Node3D = null
+) -> void:
 	var node := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(2.5, 2.5, 2.5) * scale_value
 	node.mesh = mesh
 	node.position = pos + Vector3(0, 1.1 * scale_value, 0)
 	node.material_override = _mat(Color(0.30, 0.31, 0.28))
-	world_root.add_child(node)
+	if parent != null:
+		parent.add_child(node)
+	else:
+		world_root.add_child(node)
 
 func _add_loot_crate(pos: Vector3, index: int) -> void:
 	var body := StaticBody3D.new()
@@ -224,29 +304,6 @@ func _add_loot_crate(pos: Vector3, index: int) -> void:
 func _add_enemy(pos: Vector3) -> void:
 	var enemy := CharacterBody3D.new()
 	enemy.name = "Wanderer"
-	var shape_node := CollisionShape3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.48
-	shape.height = 1.9
-	shape_node.shape = shape
-	shape_node.position.y = 0.95
-	enemy.add_child(shape_node)
-	var body_mesh := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.47
-	capsule.height = 1.85
-	body_mesh.mesh = capsule
-	body_mesh.position.y = 0.95
-	body_mesh.material_override = _mat(Color(0.30, 0.36, 0.29))
-	enemy.add_child(body_mesh)
-	var head := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.28
-	sphere.height = 0.56
-	head.mesh = sphere
-	head.position = Vector3(0, 1.92, 0)
-	head.material_override = _mat(Color(0.42, 0.47, 0.36))
-	enemy.add_child(head)
 	enemy.set_script(load("res://scripts/enemy.gd"))
 	enemy.game = self
 	enemy.position = pos
@@ -398,7 +455,9 @@ func _make_hud_button(parent: Control, text_value: String, bottom_right_offset: 
 	parent.add_child(b)
 	return b
 
-func _add_hold_button(parent: Control, text_value: String, offset: Vector2, action: String, right_side := false) -> void:
+func _add_hold_button(
+	parent: Control, text_value: String, offset: Vector2, action: String, right_side := false
+) -> void:
 	var b := Button.new()
 	b.text = text_value
 	b.custom_minimum_size = Vector2(76, 52)
@@ -516,12 +575,15 @@ func _spawn_player(id: int, is_local: bool) -> void:
 	players[id] = p
 	if is_local:
 		local_player = p
+		_update_world_streaming()
 	for enemy in enemies:
 		if is_local:
 			enemy.target = p
 
 func send_player_state(id: int, pos: Vector3, yaw: float) -> void:
-	if not multiplayer.multiplayer_peer or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+	if not multiplayer.multiplayer_peer:
+		return
+	if multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
 	if multiplayer.is_server():
 		rpc("apply_player_state", id, pos, yaw)
@@ -540,7 +602,9 @@ func apply_player_state(id: int, pos: Vector3, yaw: float) -> void:
 
 func _send_player_state() -> void:
 	if local_player and multiplayer.multiplayer_peer:
-		send_player_state(multiplayer.get_unique_id(), local_player.global_position, local_player.rotation.y)
+		var player_position := local_player.global_position
+		var player_yaw := local_player.rotation.y
+		send_player_state(multiplayer.get_unique_id(), player_position, player_yaw)
 
 func _interact() -> void:
 	if local_player:
@@ -570,7 +634,9 @@ func take_damage(amount: float) -> void:
 func _update_hud() -> void:
 	if not stats_label:
 		return
-	stats_label.text = "HEALTH  %03d   FOOD  %03d   WATER  %03d" % [int(health), int(hunger), int(thirst)]
+	stats_label.text = "HEALTH  %03d   FOOD  %03d   WATER  %03d" % [
+		int(health), int(hunger), int(thirst)
+	]
 	objective_label.text = "SUPPLIES  %d / 5     •     FIND THE BEACON" % mini(loot_count, 5)
 
 func _toggle_view() -> void:
@@ -583,7 +649,10 @@ func _game_over() -> void:
 	status_label.text = "Expedition ended. Start again and manage food, water and distance."
 
 func check_extraction() -> void:
-	if local_player and loot_count >= 5 and local_player.global_position.distance_to(extraction.global_position) < 5.0:
+	if local_player and loot_count >= 5:
+		var distance_to_beacon := local_player.global_position.distance_to(extraction.global_position)
+		if distance_to_beacon >= 5.0:
+			return
 		game_active = false
 		menu_panel.visible = true
 		status_label.text = "EXTRACTION SUCCESSFUL • You survived the wasteland."

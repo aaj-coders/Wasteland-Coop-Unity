@@ -1,0 +1,4 @@
+Ground 012 PBR material maps
+Source: https://ambientcg.com/view?id=Ground012
+License: CC0 1.0 Universal.
+Included maps: Color, NormalGL, Roughness and AmbientOcclusion, 1K JPG.
