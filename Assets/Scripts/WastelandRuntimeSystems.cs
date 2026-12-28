@@ -7,7 +7,7 @@ using Unity.Netcode;
 public sealed class WastelandRuntimeSystems : MonoBehaviour
 {
     static WastelandRuntimeSystems instance;
-    Material groundMat, roadMat, concreteMat, rustMat, leafMat, glassMat;
+    Material groundMat, roadMat, concreteMat, rustMat, leafMat, glassMat, survivorCloth, survivorGear, survivorSkin;
     float survivalTick;
     int localScrap, localFood;
     string notice = "Find supplies. Stay together.";
@@ -44,8 +44,15 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
         m.color = color;
         if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
         if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
-        if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", MakeSurfaceTexture(color, scale));
-        else if (m.HasProperty("_MainTex")) m.mainTexture = MakeSurfaceTexture(color, scale);
+        Texture2D albedo = MakeSurfaceTexture(color, scale);
+        if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", albedo);
+        else if (m.HasProperty("_MainTex")) m.mainTexture = albedo;
+        if (m.HasProperty("_BumpMap"))
+        {
+            m.SetTexture("_BumpMap", MakeNormalTexture(scale));
+            m.SetFloat("_BumpScale", .55f);
+            m.EnableKeyword("_NORMALMAP");
+        }
         return m;
     }
 
@@ -71,6 +78,24 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
         return tex;
     }
 
+    Texture2D MakeNormalTexture(float scale)
+    {
+        const int size=128;
+        var tex=new Texture2D(size,size,TextureFormat.RGBA32,true);
+        tex.wrapMode=TextureWrapMode.Repeat;
+        var pixels=new Color[size*size];
+        float HeightAt(int x,int y) => Mathf.PerlinNoise((x/(float)size)*scale,(y/(float)size)*scale);
+        for(int y=0;y<size;y++)
+        for(int x=0;x<size;x++)
+        {
+            float dx=HeightAt((x+1)%size,y)-HeightAt((x+size-1)%size,y);
+            float dy=HeightAt(x,(y+1)%size)-HeightAt(x,(y+size-1)%size);
+            Vector3 n=new Vector3(-dx*3f,-dy*3f,1f).normalized;
+            pixels[y*size+x]=new Color(n.x*.5f+.5f,n.y*.5f+.5f,n.z*.5f+.5f,1);
+        }
+        tex.SetPixels(pixels); tex.Apply(true,true); return tex;
+    }
+
     void BuildEnvironmentDetail()
     {
         if (worldBuilt) return;
@@ -82,6 +107,18 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
         rustMat = MakeMaterial(new Color(.25f,.105f,.055f), .55f, .32f, 6);
         leafMat = MakeMaterial(new Color(.12f,.19f,.105f), 0, .18f, 3);
         glassMat = MakeMaterial(new Color(.045f,.12f,.14f), .45f, .72f, 2);
+        survivorCloth = MakeMaterial(new Color(.16f,.19f,.17f), .04f, .24f, 3);
+        survivorGear = MakeMaterial(new Color(.12f,.105f,.08f), .28f, .3f, 4);
+        survivorSkin = MakeMaterial(new Color(.42f,.29f,.21f), 0, .22f, 2);
+        Shader skyShader=Shader.Find("Skybox/Procedural");
+        if(skyShader!=null)
+        {
+            var sky=new Material(skyShader);
+            sky.SetFloat("_AtmosphereThickness",.72f);
+            sky.SetColor("_SkyTint",new Color(.62f,.65f,.62f));
+            sky.SetColor("_GroundColor",new Color(.22f,.21f,.18f));
+            RenderSettings.skybox=sky;
+        }
 
         var ground = GameObject.Find("Terrain");
         if (ground != null)
@@ -173,6 +210,27 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
         }
     }
 
+    void BuildSurvivorVisual(GameObject player)
+    {
+        if(player.transform.Find("Survivor Visual")!=null) return;
+        var baseRenderer=player.GetComponent<Renderer>();
+        if(baseRenderer!=null) baseRenderer.enabled=false;
+        var root=new GameObject("Survivor Visual");
+        root.transform.SetParent(player.transform,false);
+        Part(root.transform,PrimitiveType.Capsule,new Vector3(0,.98f,0),new Vector3(.68f,.78f,.42f),survivorCloth);
+        Part(root.transform,PrimitiveType.Sphere,new Vector3(0,1.82f,0),new Vector3(.43f,.48f,.43f),survivorSkin);
+        Part(root.transform,PrimitiveType.Cube,new Vector3(0,1.28f,-.3f),new Vector3(.52f,.65f,.22f),survivorGear);
+        for(int side=-1;side<=1;side+=2)
+        {
+            var arm=Part(root.transform,PrimitiveType.Capsule,new Vector3(side*.48f,1.02f,0),new Vector3(.22f,.58f,.22f),survivorCloth);
+            arm.transform.localRotation=Quaternion.Euler(0,0,side*-9);
+            var leg=Part(root.transform,PrimitiveType.Capsule,new Vector3(side*.19f,.28f,0),new Vector3(.25f,.56f,.25f),survivorGear);
+            Part(root.transform,PrimitiveType.Cube,new Vector3(side*.19f,.07f,.08f),new Vector3(.28f,.14f,.42f),roadMat);
+        }
+        Part(root.transform,PrimitiveType.Cube,new Vector3(0,1.28f,-.48f),new Vector3(.52f,.56f,.2f),rustMat);
+        Part(root.transform,PrimitiveType.Cube,new Vector3(0,1.9f,.01f),new Vector3(.48f,.13f,.5f),survivorGear);
+    }
+
     GameObject Part(Transform parent, PrimitiveType type, Vector3 pos, Vector3 scale, Material mat)
     {
         var o = GameObject.CreatePrimitive(type);
@@ -187,12 +245,16 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
     {
         var players = FindObjectsOfType<NetworkPlayer>();
         foreach (var p in players)
+        {
+            BuildSurvivorVisual(p.gameObject);
             if (p.IsOwner && p.GetComponent<WastelandSurvivorRuntime>() == null)
                 p.gameObject.AddComponent<WastelandSurvivorRuntime>().Configure(this, true);
+        }
         // Solo mode player is not a NetworkPlayer.
         var solo = GameObject.Find("Solo Survivor");
         if (solo != null)
         {
+            BuildSurvivorVisual(solo);
             if (solo.GetComponent<WastelandSurvivorRuntime>() == null)
                 solo.AddComponent<WastelandSurvivorRuntime>().Configure(this, false);
             if (!soloContentSpawned) { soloContentSpawned = true; SpawnSoloContent(solo.transform); }
