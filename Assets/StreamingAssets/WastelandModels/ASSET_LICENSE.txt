@@ -1,0 +1,8 @@
+WASTELAND THIRD-PARTY 3D ASSET NOTICE
+
+The GLB models in this folder are by Kenney (https://kenney.nl), sourced from the Tiny Game Engine free model library (https://github.com/Hidencod/tge-assets).
+
+License: Creative Commons Zero 1.0 Universal (CC0 1.0). The models may be used, modified, and redistributed for personal, educational, and commercial purposes. Attribution is appreciated but not required.
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+
+The project includes local copies of the GLB files. They are loaded locally at runtime; no asset download is needed by players.
