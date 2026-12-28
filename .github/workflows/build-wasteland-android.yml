@@ -57,6 +57,11 @@ jobs:
           cp Assets/StreamingAssets/WastelandModels/*.glb GodotGame/models/
           cp Assets/StreamingAssets/WastelandModels/ASSET_LICENSE.txt GodotGame/models/
 
+      - name: Configure Android debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
       - name: Configure Godot Android SDK paths
         run: |
           mkdir -p "$HOME/.config/godot"
