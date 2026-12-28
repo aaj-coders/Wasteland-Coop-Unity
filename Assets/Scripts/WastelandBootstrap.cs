@@ -200,12 +200,12 @@ public class WastelandBootstrap : MonoBehaviour
         {
             GUI.Box(new Rect(12,10,Mathf.Min(340,Screen.width-24),48), status);
             if (GUI.Button(new Rect(Screen.width-128,12,116,44),"VIEW")) ToggleView=true;
-            if (GUI.Button(new Rect(12,Screen.height-132,58,54),"◀")) MoveInput.x=-1;
-            if (GUI.Button(new Rect(140,Screen.height-132,58,54),"▶")) MoveInput.x=1;
-            if (GUI.Button(new Rect(76,Screen.height-194,58,54),"▲")) MoveInput.y=1;
-            if (GUI.Button(new Rect(76,Screen.height-70,58,54),"▼")) MoveInput.y=-1;
+            if (Event.current.type == EventType.Layout) MoveInput = Vector2.zero;
+            if (GUI.RepeatButton(new Rect(12,Screen.height-132,58,54),"◀")) MoveInput.x=-1;
+            if (GUI.RepeatButton(new Rect(140,Screen.height-132,58,54),"▶")) MoveInput.x=1;
+            if (GUI.RepeatButton(new Rect(76,Screen.height-194,58,54),"▲")) MoveInput.y=1;
+            if (GUI.RepeatButton(new Rect(76,Screen.height-70,58,54),"▼")) MoveInput.y=-1;
             if (!soloMode && GUI.Button(new Rect(Screen.width-126,Screen.height-100,112,64),"DEFEND")) AttackPressed=true;
-            if (Event.current.type==EventType.Repaint) MoveInput=Vector2.zero;
             return;
         }
         float w=Mathf.Min(390,Screen.width-24);
