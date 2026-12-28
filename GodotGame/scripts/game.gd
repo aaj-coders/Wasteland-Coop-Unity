@@ -89,11 +89,11 @@ func _build_environment() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.65
+	env.ambient_light_energy = 0.72
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.48, 0.43, 0.34)
-	env.fog_density = 0.0052
+	env.fog_density = 0.0044
 	env_node.environment = env
 	add_child(env_node)
 
@@ -101,7 +101,7 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
 	sun.light_energy = 1.25
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 20.0
+	sun.directional_shadow_max_distance = 24.0
 	add_child(sun)
 
 func _mat(color: Color, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
@@ -134,7 +134,7 @@ func _build_world() -> void:
 
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(280, 280)
+	plane.size = Vector2(320, 320)
 	plane.subdivide_width = 4
 	plane.subdivide_depth = 4
 	ground.mesh = plane
@@ -145,7 +145,7 @@ func _build_world() -> void:
 	var ground_body := StaticBody3D.new()
 	var ground_shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(280, 0.5, 280)
+	box.size = Vector3(320, 0.5, 320)
 	ground_shape.shape = box
 	ground_shape.position.y = -0.25
 	ground_body.add_child(ground_shape)
@@ -154,6 +154,7 @@ func _build_world() -> void:
 	_add_road(Vector3(0, -0.08, -28), Vector3(15, 0.18, 190))
 	_add_road(Vector3(0, -0.07, -65), Vector3(100, 0.16, 12))
 	_add_road(Vector3(45, -0.06, -10), Vector3(10, 0.14, 100))
+	_add_road_markings()
 
 	_add_model("building-sample-house-a.glb", Vector3(-23, 0, -42), 1.6, 0.2)
 	_add_model("building-sample-tower-a.glb", Vector3(29, 0, -66), 1.9, -0.4)
@@ -162,6 +163,21 @@ func _build_world() -> void:
 	_add_model("sedan.glb", Vector3(-9, 0, -61), 1.7, -0.3)
 	_add_model("van.glb", Vector3(43, 0, -23), 1.6, 2.0)
 	_add_model("workbench.glb", Vector3(-27, 0, -44), 1.4, 0.0)
+
+	# Expanded abandoned settlement: recognizable landmarks and salvage points.
+	_add_model("building-sample-house-a.glb", Vector3(66, 0, -43), 1.85, -0.7)
+	_add_model("building-sample-house-a.glb", Vector3(-69, 0, -91), 1.55, 1.1)
+	_add_model("building-sample-tower-a.glb", Vector3(78, 0, -119), 1.65, 0.8)
+	_add_model("tent-detailedclosed.glb", Vector3(36, 0, -96), 1.45, -0.5)
+	_add_model("van.glb", Vector3(-53, 0, -25), 1.45, 0.4)
+	_add_model("sedan.glb", Vector3(57, 0, -75), 1.45, 2.2)
+	_add_model("fence-simple.glb", Vector3(-39, 0, -45), 1.8, 0.0)
+	_add_model("fence-simple.glb", Vector3(-48, 0, -45), 1.8, 0.0)
+	_add_model("fence-simple.glb", Vector3(58, 0, -48), 1.8, PI)
+	_add_model("barrel.glb", Vector3(-30, 0, -40), 1.0, 0.3)
+	_add_model("barrel.glb", Vector3(-32, 0, -41.5), 0.9, 1.2)
+	_add_model("barrel.glb", Vector3(15, 0, -38), 1.0, -0.6)
+	_add_model("barrel.glb", Vector3(17, 0, -38), 0.85, 0.8)
 
 
 	for i in range(9):
@@ -186,7 +202,7 @@ func _update_world_streaming() -> void:
 	var desired: Dictionary = {}
 	for x in range(center_x - CHUNK_RADIUS, center_x + CHUNK_RADIUS + 1):
 		for z in range(center_z - CHUNK_RADIUS, center_z + CHUNK_RADIUS + 1):
-			if absf(float(x) * CHUNK_SIZE) > 140.0 or absf(float(z) * CHUNK_SIZE) > 140.0:
+			if absf(float(x) * CHUNK_SIZE) > 160.0 or absf(float(z) * CHUNK_SIZE) > 160.0:
 				continue
 			var coord := Vector2i(x, z)
 			desired[coord] = true
@@ -209,7 +225,7 @@ func _load_world_chunk(coord: Vector2i) -> void:
 	for i in range(3):
 		var x := float(coord.x) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
 		var z := float(coord.y) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
-		if absf(x) > 136.0 or absf(z) > 136.0:
+		if absf(x) > 156.0 or absf(z) > 156.0:
 			continue
 		if Vector2(x, z).length() < 19.0 or (absf(x) < 12.0 and z < 12.0 and z > -120.0):
 			continue
@@ -220,12 +236,23 @@ func _load_world_chunk(coord: Vector2i) -> void:
 	for i in range(1):
 		var x := float(coord.x) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
 		var z := float(coord.y) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
-		if absf(x) > 136.0 or absf(z) > 136.0 or Vector2(x, z).length() < 13.0:
+		if absf(x) > 156.0 or absf(z) > 156.0 or Vector2(x, z).length() < 13.0:
 			continue
 		var rock_name := "rock-largea.glb" if i % 2 == 0 else "rock-largec.glb"
 		var rock_scale := chunk_rng.randf_range(0.55, 1.45)
 		var rock_yaw := chunk_rng.randf_range(-PI, PI)
 		_add_model(rock_name, Vector3(x, 0.0, z), rock_scale, rock_yaw, chunk)
+
+func _add_road_markings() -> void:
+	# Faded center dashes make the main asphalt route easier to read while exploring.
+	for i in range(12):
+		var dash := MeshInstance3D.new()
+		var dash_mesh := BoxMesh.new()
+		dash_mesh.size = Vector3(0.22, 0.025, 3.2)
+		dash.mesh = dash_mesh
+		dash.position = Vector3(0.0, 0.025, -15.0 - float(i) * 8.0)
+		dash.material_override = _mat(Color(0.62, 0.52, 0.34), 0.95)
+		world_root.add_child(dash)
 
 func _add_road(pos: Vector3, size: Vector3) -> void:
 	var mesh := MeshInstance3D.new()
@@ -281,19 +308,31 @@ func _add_loot_crate(pos: Vector3, index: int) -> void:
 	body.position = pos + Vector3(0, 0.55, 0)
 	body.add_to_group("loot")
 	body.set_meta("loot_kind", index % 3)
-	var mesh := MeshInstance3D.new()
-	var cube := BoxMesh.new()
-	cube.size = Vector3(1.15, 1.05, 1.0)
-	mesh.mesh = cube
-	mesh.material_override = _mat(Color(0.39, 0.25, 0.13))
-	body.add_child(mesh)
-	var lid := MeshInstance3D.new()
-	var lid_mesh := BoxMesh.new()
-	lid_mesh.size = Vector3(1.2, 0.13, 1.05)
-	lid.mesh = lid_mesh
-	lid.position.y = 0.57
-	lid.material_override = _mat(Color(0.58, 0.40, 0.21))
-	body.add_child(lid)
+	var chest_visual_added := false
+	var chest_path := MODEL_DIR + "chest.glb"
+	if ResourceLoader.exists(chest_path):
+		var chest_scene := load(chest_path) as PackedScene
+		if chest_scene != null:
+			var chest_instance := chest_scene.instantiate()
+			if chest_instance is Node3D:
+				chest_instance.position = Vector3(0.0, -0.48, 0.0)
+				chest_instance.scale = Vector3.ONE * 0.88
+				body.add_child(chest_instance)
+				chest_visual_added = true
+	if not chest_visual_added:
+		var mesh := MeshInstance3D.new()
+		var cube := BoxMesh.new()
+		cube.size = Vector3(1.15, 1.05, 1.0)
+		mesh.mesh = cube
+		mesh.material_override = _mat(Color(0.39, 0.25, 0.13))
+		body.add_child(mesh)
+		var lid := MeshInstance3D.new()
+		var lid_mesh := BoxMesh.new()
+		lid_mesh.size = Vector3(1.2, 0.13, 1.05)
+		lid.mesh = lid_mesh
+		lid.position.y = 0.57
+		lid.material_override = _mat(Color(0.58, 0.40, 0.21))
+		body.add_child(lid)
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.25, 1.2, 1.1)
