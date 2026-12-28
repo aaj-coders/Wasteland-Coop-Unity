@@ -12,12 +12,12 @@ public class WastelandBootstrap : MonoBehaviour
     NetworkManager manager;
     UnityTransport transport;
     string address = "127.0.0.1";
-    string status = "Explore. Find supplies. Stay together.";
-    GameObject playerPrefab, enemyPrefab, lootPrefab;
-    bool started;
+    string status = "Explore the ruins. Host a LAN session or play solo.";
+    GameObject playerPrefab, enemyPrefab, lootPrefab, soloPlayer;
+    bool started, soloMode;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    static void Boot() { new GameObject("WASTELAND_RUNTIME").AddComponent<WastelandBootstrap>(); }
+    static void Boot() { if (!FindObjectOfType<WastelandBootstrap>()) new GameObject("WASTELAND_RUNTIME").AddComponent<WastelandBootstrap>(); }
 
     void Start()
     {
@@ -61,20 +61,15 @@ public class WastelandBootstrap : MonoBehaviour
         RenderSettings.fog = true; RenderSettings.fogColor = new Color(.38f,.41f,.40f); RenderSettings.fogDensity = .008f;
         Cube("Terrain", new Vector3(0,-.6f,0), new Vector3(180,1,180), ground);
         Cube("Broken road", new Vector3(0,-.05f,0), new Vector3(13,.12f,180), asphalt);
-        for (int i=0;i<18;i++)
-        {
-            float z = -75 + i*9;
-            Cube("Road marking", new Vector3(0,.02f,z), new Vector3(.22f,.025f,4), Mat(new Color(.65f,.59f,.42f)));
-        }
+        var marking = Mat(new Color(.65f,.59f,.42f));
+        for (int i=0;i<18;i++) Cube("Road marking", new Vector3(0,.02f,-75+i*9), new Vector3(.22f,.025f,4), marking);
         for (int i=0;i<22;i++)
         {
             float x = (i%2==0 ? -1 : 1) * Random.Range(12f,52f);
-            float z = Random.Range(-75f,75f);
-            float h = Random.Range(5f,15f);
-            var building = Cube("Ruined concrete block", new Vector3(x,h/2f,z), new Vector3(Random.Range(7f,13f),h,Random.Range(7f,14f)), concrete);
-            if (i%3==0) Cube("Exposed rusted beam", building.transform.position+new Vector3(0,h*.52f,0), new Vector3(1.2f,.45f,building.transform.localScale.z+1), rust);
-            for (int w=0;w<3;w++)
-                Cube("Dark window", new Vector3(x+(w-1)*2.4f,h*.55f,z-building.transform.localScale.z*.51f-.04f), new Vector3(1.5f,1.7f,.08f), glass);
+            float z = Random.Range(-75f,75f), h = Random.Range(5f,15f);
+            var b = Cube("Ruined concrete block", new Vector3(x,h/2f,z), new Vector3(Random.Range(7f,13f),h,Random.Range(7f,14f)), concrete);
+            if (i%3==0) Cube("Exposed rusted beam", b.transform.position+new Vector3(0,h*.52f,0), new Vector3(1.2f,.45f,b.transform.localScale.z+1), rust);
+            for (int w=0;w<3;w++) Cube("Dark window", new Vector3(x+(w-1)*2.4f,h*.55f,z-b.transform.localScale.z*.51f-.04f), new Vector3(1.5f,1.7f,.08f), glass);
         }
         for (int i=0;i<90;i++)
         {
@@ -90,7 +85,11 @@ public class WastelandBootstrap : MonoBehaviour
         Cube("Safehouse", new Vector3(0,1.5f,16), new Vector3(9,3,7), concrete);
         Cube("Safehouse roof", new Vector3(0,3.2f,16), new Vector3(9.6f,.4f,7.6f), rust);
         RenderSettings.skybox = null;
-        Camera.main?.gameObject.SetActive(false);
+        var view = new GameObject("World Preview Camera");
+        view.tag = "MainCamera";
+        view.transform.position = new Vector3(0,9,-24);
+        view.transform.rotation = Quaternion.Euler(13,0,0);
+        view.AddComponent<Camera>().fieldOfView = 65f;
     }
 
     void BuildNetwork()
@@ -105,6 +104,9 @@ public class WastelandBootstrap : MonoBehaviour
         manager.NetworkConfig.PlayerPrefab = playerPrefab;
         manager.NetworkConfig.Prefabs.Add(new NetworkPrefab { Prefab = enemyPrefab });
         manager.NetworkConfig.Prefabs.Add(new NetworkPrefab { Prefab = lootPrefab });
+        manager.OnClientConnectedCallback += id => { status = "Player connected: " + id; };
+        manager.OnClientDisconnectCallback += id => { if (manager && manager.IsListening) status = "Player disconnected: " + id; };
+        manager.OnTransportFailure += () => { status = "Network transport failed. Check Wi-Fi and host address."; started = false; };
     }
 
     GameObject MakePlayerPrefab()
@@ -113,12 +115,9 @@ public class WastelandBootstrap : MonoBehaviour
         p.name="Wasteland Survivor"; p.GetComponent<Renderer>().sharedMaterial=Mat(new Color(.20f,.27f,.24f),.1f,.35f);
         p.transform.localScale=new Vector3(.85f,1.05f,.85f);
         Destroy(p.GetComponent<CapsuleCollider>());
-        p.AddComponent<CharacterController>();
-        p.AddComponent<NetworkObject>();
-        p.AddComponent<OwnerNetworkTransform>();
-        p.AddComponent<NetworkPlayer>();
-        p.SetActive(false);
-        return p;
+        p.AddComponent<CharacterController>(); p.AddComponent<NetworkObject>();
+        p.AddComponent<OwnerNetworkTransform>(); p.AddComponent<NetworkPlayer>();
+        p.SetActive(false); return p;
     }
 
     GameObject MakeEnemyPrefab()
@@ -127,7 +126,8 @@ public class WastelandBootstrap : MonoBehaviour
         e.name="Wanderer"; e.GetComponent<Renderer>().sharedMaterial=Mat(new Color(.36f,.29f,.20f),0,.15f);
         e.transform.localScale=new Vector3(.9f,1.05f,.9f);
         Destroy(e.GetComponent<CapsuleCollider>());
-        e.AddComponent<CharacterController>(); e.AddComponent<NetworkObject>(); e.AddComponent<NetworkTransform>(); e.AddComponent<WastelandEnemy>();
+        e.AddComponent<CharacterController>(); e.AddComponent<NetworkObject>();
+        e.AddComponent<NetworkTransform>(); e.AddComponent<WastelandEnemy>();
         e.SetActive(false); return e;
     }
 
@@ -136,67 +136,86 @@ public class WastelandBootstrap : MonoBehaviour
         var l=GameObject.CreatePrimitive(PrimitiveType.Cube);
         l.name="Supply crate"; l.transform.localScale=new Vector3(1.1f,.8f,1.1f);
         l.GetComponent<Renderer>().sharedMaterial=Mat(new Color(.48f,.29f,.12f),.35f,.3f);
-        var col=l.GetComponent<BoxCollider>(); col.isTrigger=true;
+        l.GetComponent<BoxCollider>().isTrigger=true;
         l.AddComponent<NetworkObject>(); l.AddComponent<NetworkTransform>(); l.AddComponent<LootCrate>();
         l.SetActive(false); return l;
     }
 
     public void StartHost()
     {
-        if (started) return;
-        transport.SetConnectionData("127.0.0.1", 7777);
-        started=manager.StartHost();
-        status=started ? "Host started. Share your local IP with a friend." : "Could not start host.";
+        if (started || soloMode) return;
+        status = "Starting host...";
+        transport.SetConnectionData("127.0.0.1", 7777, "0.0.0.0");
+        started = manager.StartHost();
+        status = started ? "Host is live. Give your friend your phone's Wi-Fi IP and port 7777." : "Host failed to start. Check the Unity log; port 7777 may be busy.";
         if (started) StartCoroutine(SpawnWorldObjects());
     }
 
     public void StartClient()
     {
-        if (started) return;
-        transport.SetConnectionData(address,7777);
-        started=manager.StartClient();
-        status=started ? "Connecting to host..." : "Could not connect.";
+        if (started || soloMode) return;
+        if (string.IsNullOrWhiteSpace(address)) { status = "Enter the host phone's Wi-Fi IP address."; return; }
+        status = "Connecting to " + address + ":7777...";
+        transport.SetConnectionData(address.Trim(), 7777);
+        started = manager.StartClient();
+        if (!started) status = "Could not start client. Check the IP and same Wi-Fi network.";
+    }
+
+    void StartSolo()
+    {
+        if (started || soloMode) return;
+        soloMode = true; started = true;
+        var preview = Camera.main;
+        if (preview) Destroy(preview.gameObject);
+        soloPlayer = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        soloPlayer.name = "Solo Survivor"; soloPlayer.transform.position = new Vector3(0,1,-8);
+        soloPlayer.GetComponent<Renderer>().sharedMaterial = Mat(new Color(.20f,.27f,.24f),.1f,.35f);
+        Destroy(soloPlayer.GetComponent<CapsuleCollider>());
+        soloPlayer.AddComponent<CharacterController>();
+        soloPlayer.AddComponent<OfflineSurvivorController>();
+        status = "Explore the wasteland. Solo mode.";
     }
 
     IEnumerator SpawnWorldObjects()
     {
-        yield return new WaitForSeconds(1.5f);
+        yield return new WaitForSeconds(1f);
         if (!manager || !manager.IsServer) yield break;
         for(int i=0;i<9;i++)
         {
-            Vector3 pos=new Vector3(Random.Range(-48f,48f),1,Random.Range(-48f,48f));
-            var e=Instantiate(enemyPrefab,pos,Quaternion.identity); e.SetActive(true); e.GetComponent<NetworkObject>().Spawn();
+            var e=Instantiate(enemyPrefab,new Vector3(Random.Range(-48f,48f),1,Random.Range(-48f,48f)),Quaternion.identity);
+            e.SetActive(true); e.GetComponent<NetworkObject>().Spawn();
         }
         for(int i=0;i<16;i++)
         {
-            Vector3 pos=new Vector3(Random.Range(-65f,65f),.45f,Random.Range(-65f,65f));
-            var l=Instantiate(lootPrefab,pos,Quaternion.identity); l.SetActive(true); l.GetComponent<NetworkObject>().Spawn();
+            var l=Instantiate(lootPrefab,new Vector3(Random.Range(-65f,65f),.45f,Random.Range(-65f,65f)),Quaternion.identity);
+            l.SetActive(true); l.GetComponent<NetworkObject>().Spawn();
         }
-        status="Survive together. Search the glowing supply crates.";
+        status="Survive together. Search the supply crates.";
     }
 
     void OnGUI()
     {
-        GUI.skin.label.fontSize=18; GUI.skin.button.fontSize=18; GUI.skin.textField.fontSize=18;
-        if (manager && manager.IsListening)
+        GUI.skin.label.fontSize=16; GUI.skin.button.fontSize=16; GUI.skin.textField.fontSize=16;
+        if (soloMode || (manager && manager.IsListening))
         {
-            GUI.Label(new Rect(18,12,Screen.width-36,34),status);
-            if (GUI.Button(new Rect(Screen.width-150,54,132,48),"Switch View")) ToggleView=true;
-            if (GUI.Button(new Rect(18,Screen.height-150,64,58),"◀")) MoveInput.x=-1;
-            if (GUI.Button(new Rect(150,Screen.height-150,64,58),"▶")) MoveInput.x=1;
-            if (GUI.Button(new Rect(84,Screen.height-214,64,58),"▲")) MoveInput.y=1;
-            if (GUI.Button(new Rect(84,Screen.height-86,64,58),"▼")) MoveInput.y=-1;
-            if (GUI.Button(new Rect(Screen.width-150,Screen.height-120,132,76),"DEFEND")) AttackPressed=true;
-            if (GUI.Button(new Rect(18,54,120,46),"Leave")) { manager.Shutdown(); started=false; status="Session ended."; }
+            GUI.Box(new Rect(12,10,Mathf.Min(340,Screen.width-24),48), status);
+            if (GUI.Button(new Rect(Screen.width-128,12,116,44),"VIEW")) ToggleView=true;
+            if (GUI.Button(new Rect(12,Screen.height-132,58,54),"◀")) MoveInput.x=-1;
+            if (GUI.Button(new Rect(140,Screen.height-132,58,54),"▶")) MoveInput.x=1;
+            if (GUI.Button(new Rect(76,Screen.height-194,58,54),"▲")) MoveInput.y=1;
+            if (GUI.Button(new Rect(76,Screen.height-70,58,54),"▼")) MoveInput.y=-1;
+            if (!soloMode && GUI.Button(new Rect(Screen.width-126,Screen.height-100,112,64),"DEFEND")) AttackPressed=true;
             if (Event.current.type==EventType.Repaint) MoveInput=Vector2.zero;
             return;
         }
-        GUI.Box(new Rect(18,18,Mathf.Min(390,Screen.width-36),250),"WASTELAND // CO-OP SURVIVAL");
-        GUI.Label(new Rect(36,58,340,28),"Host a session or join a friend.");
-        GUI.Label(new Rect(36,96,110,28),"Host address");
-        address=GUI.TextField(new Rect(150,94,220,34),address);
-        if(GUI.Button(new Rect(36,145,155,48),"HOST GAME")) StartHost();
-        if(GUI.Button(new Rect(205,145,165,48),"JOIN GAME")) StartClient();
-        GUI.Label(new Rect(36,204,340,36),status);
+        float w=Mathf.Min(390,Screen.width-24);
+        GUI.Box(new Rect(12,12,w,Mathf.Min(310,Screen.height-24)),"WASTELAND // CO-OP SURVIVAL");
+        GUI.Label(new Rect(28,50,w-32,26),"Enter the host phone's Wi-Fi IP to join.");
+        GUI.Label(new Rect(28,82,105,28),"Host IP");
+        address=GUI.TextField(new Rect(132,80,w-150,34),address);
+        if(GUI.Button(new Rect(28,128,(w-48)/2,48),"HOST GAME")) StartHost();
+        if(GUI.Button(new Rect(36+(w-48)/2,128,(w-48)/2,48),"JOIN LAN")) StartClient();
+        if(GUI.Button(new Rect(28,186,w-36,46),"PLAY SOLO")) StartSolo();
+        GUI.Label(new Rect(28,238,w-40,58),status);
     }
 }
