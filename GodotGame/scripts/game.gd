@@ -45,7 +45,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	stream_timer += delta
-	if stream_timer >= 0.35:
+	if stream_timer >= 0.6:
 		stream_timer = 0.0
 		_update_world_streaming()
 	if not game_active:
@@ -93,7 +93,7 @@ func _build_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.48, 0.43, 0.34)
-	env.fog_density = 0.0034
+	env.fog_density = 0.0052
 	env_node.environment = env
 	add_child(env_node)
 
@@ -101,7 +101,7 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
 	sun.light_energy = 1.25
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 38.0
+	sun.directional_shadow_max_distance = 20.0
 	add_child(sun)
 
 func _mat(color: Color, roughness := 0.9, metallic := 0.0) -> StandardMaterial3D:
@@ -168,8 +168,8 @@ func _build_world() -> void:
 		var p := Vector3(rng.randf_range(-48, 48), 0, rng.randf_range(-92, 24))
 		_add_loot_crate(p, i)
 
-	for i in range(5):
-		_add_enemy(Vector3(-35 + i * 17, 0.1, -78 - (i % 2) * 18))
+	_add_enemy(Vector3(-18, 0.1, -24))
+	_add_enemy(Vector3(18, 0.1, -32))
 
 	extraction = _make_extraction(Vector3(0, 0, -112))
 	world_root.add_child(extraction)
@@ -206,7 +206,7 @@ func _load_world_chunk(coord: Vector2i) -> void:
 	loaded_chunks[coord] = chunk
 	var chunk_rng := RandomNumberGenerator.new()
 	chunk_rng.seed = abs(hash(coord)) + 1
-	for i in range(5):
+	for i in range(3):
 		var x := float(coord.x) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
 		var z := float(coord.y) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
 		if absf(x) > 136.0 or absf(z) > 136.0:
@@ -217,7 +217,7 @@ func _load_world_chunk(coord: Vector2i) -> void:
 		var tree_scale := chunk_rng.randf_range(0.78, 1.28)
 		var tree_yaw := chunk_rng.randf_range(-PI, PI)
 		_add_model(tree_name, Vector3(x, 0.0, z), tree_scale, tree_yaw, chunk)
-	for i in range(3):
+	for i in range(1):
 		var x := float(coord.x) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
 		var z := float(coord.y) * CHUNK_SIZE + chunk_rng.randf_range(-CHUNK_SIZE * 0.5, CHUNK_SIZE * 0.5)
 		if absf(x) > 136.0 or absf(z) > 136.0 or Vector2(x, z).length() < 13.0:
@@ -256,7 +256,7 @@ func _add_model(
 			instance.scale = Vector3.ONE * scale_value
 			for item in instance.find_children("*", "GeometryInstance3D", true, false):
 				var geometry := item as GeometryInstance3D
-				geometry.visibility_range_end = 100.0
+				geometry.visibility_range_end = 46.0
 			target_parent.add_child(instance)
 			return
 	_add_fallback_prop(pos, scale_value, file_name, target_parent)

@@ -2,11 +2,12 @@
 config_version=5
 
 [application]
+run/max_fps=45
 config/name="WASTELAND"
 config/description="Co-op survival exploration in an abandoned valley."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/version="0.1.0"
+config/version="0.3.0"
 
 [display]
 window/size/viewport_width=1280
@@ -20,6 +21,7 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.08, 0.11, 0.1, 1)
 textures/vram_compression/import_etc2_astc=true
+scaling_3d/scale=0.78
 
 [physics]
 3d/default_gravity=22.0

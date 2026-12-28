@@ -37,7 +37,7 @@ func _ready() -> void:
 	camera.position = Vector3(0, 0.52, 4.8)
 	camera.rotation.x = deg_to_rad(-8.0)
 	camera.near = 0.05
-	camera.far = 95.0
+	camera.far = 48.0
 	camera.current = is_local_player
 	camera_pivot.add_child(camera)
 
