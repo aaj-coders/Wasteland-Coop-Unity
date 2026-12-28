@@ -91,7 +91,7 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
 
         // Scattered, deterministic set dressing: layered rubble, wrecks, barriers,
         // street furniture and custom low-poly trees. All objects have colliders.
-        for (int i = 0; i < 110; i++)
+        for (int i = 0; i < 42; i++)
         {
             Vector3 p = new Vector3(Random.Range(-82f,82f), 0, Random.Range(-82f,82f));
             if (Mathf.Abs(p.x) < 9 || Mathf.Abs(p.x) < 8 && Mathf.Abs(p.z) < 16) continue;
@@ -104,21 +104,21 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
             debris.GetComponent<Renderer>().sharedMaterial = i % 4 == 0 ? rustMat : concreteMat;
         }
 
-        for (int i = 0; i < 13; i++)
+        for (int i = 0; i < 5; i++)
         {
             Vector3 p = new Vector3(Random.Range(-70f,70f), 0, Random.Range(-70f,70f));
             if (Mathf.Abs(p.x) < 14) p.x = Mathf.Sign(p.x == 0 ? 1 : p.x) * 18;
             BuildWreck(p, Random.Range(0,360));
         }
 
-        for (int i = 0; i < 65; i++)
+        for (int i = 0; i < 18; i++)
         {
             Vector3 p = new Vector3(Random.Range(-78f,78f), 0, Random.Range(-78f,78f));
             if (Mathf.Abs(p.x) < 10) continue;
             BuildTree(p, Random.Range(.75f,1.45f));
         }
 
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 8; i++)
         {
             float z = -70 + i * 9.2f;
             var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -276,19 +276,19 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
     {
         if (attackCooldown > 0 || ammo <= 0) return;
         attackCooldown = .34f; ammo--;
+        if (networked)
+        {
+            WastelandBootstrap.AttackPressed = true;
+            Show("Shot fired");
+            return;
+        }
         Camera cam = Camera.main;
         if (cam == null) return;
         RaycastHit hit;
         if (Physics.Raycast(cam.transform.position, cam.transform.forward, out hit, 32f))
         {
             var enemy = hit.collider.GetComponentInParent<WastelandEnemy>();
-            if (enemy != null)
-            {
-                if (networked) enemy.SendMessage("Damage", 35, SendMessageOptions.DontRequireReceiver);
-                else enemy.SendMessage("Damage", 35, SendMessageOptions.DontRequireReceiver);
-                Show("Hit confirmed");
-            }
-            else if (hit.collider.GetComponent<LootCrate>() != null) Show("Supply crate nearby");
+            if (enemy != null) { enemy.SendMessage("Damage", 35, SendMessageOptions.DontRequireReceiver); Show("Hit confirmed"); }
         }
     }
 
