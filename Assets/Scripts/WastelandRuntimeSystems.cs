@@ -44,7 +44,7 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
         m.color = color;
         if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
         if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
-        Texture2D albedo = MakeSurfaceTexture(color, scale);
+        Texture2D albedo = MakeSurfaceTexture(Color.white, scale);
         if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", albedo);
         else if (m.HasProperty("_MainTex")) m.mainTexture = albedo;
         if (m.HasProperty("_BumpMap"))
