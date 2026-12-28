@@ -24,8 +24,10 @@ public class OfflineSurvivorController : MonoBehaviour
         float h = Input.GetAxisRaw("Horizontal") + WastelandBootstrap.MoveInput.x;
         float v = Input.GetAxisRaw("Vertical") + WastelandBootstrap.MoveInput.y;
         Vector2 move = Vector2.ClampMagnitude(new Vector2(h,v),1f);
-        yaw += Input.GetAxis("Mouse X") * 2.4f + WastelandBootstrap.LookInput.x;
-        pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y")*2f - WastelandBootstrap.LookInput.y,-25f,55f);
+        Vector2 lookDelta = WastelandBootstrap.LookInput;
+        yaw += Input.GetAxis("Mouse X") * 2.4f + lookDelta.x;
+        pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y")*2f - lookDelta.y,-25f,55f);
+        WastelandBootstrap.LookInput = Vector2.zero;
         Vector3 forward = Quaternion.Euler(0,yaw,0)*Vector3.forward;
         Vector3 right = Quaternion.Euler(0,yaw,0)*Vector3.right;
         Vector3 velocity = (forward*move.y+right*move.x)*5.2f;

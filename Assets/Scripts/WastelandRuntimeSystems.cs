@@ -303,6 +303,9 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
         noticeUntil = Time.time + 3.5f;
     }
 
+    public int ScrapCount => localScrap;
+    public int FoodCount => localFood;
+
     public void AddLoot(bool food)
     {
         if (food) { localFood++; Notify("Food collected  •  " + localFood); }
@@ -327,6 +330,7 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
     float health = 100, hunger = 100, thirst = 100;
     float attackCooldown;
     int ammo = 24;
+    int scrap;
     string message = "";
     float messageUntil;
     int lookFinger = -1;
@@ -351,10 +355,12 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
                 health = net.Health.Value;
                 hunger = net.Hunger.Value;
                 thirst = net.Thirst.Value;
+                scrap = net.Scrap.Value;
             }
         }
         else
         {
+            scrap = systems.ScrapCount;
             hunger = Mathf.Max(0, hunger - Time.deltaTime * .055f);
             thirst = Mathf.Max(0, thirst - Time.deltaTime * .085f);
             if (hunger <= 0 || thirst <= 0) health = Mathf.Max(0, health - Time.deltaTime * 1.1f);
@@ -374,6 +380,9 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
             }
             else
             {
+                bool onRightHud = t.position.x > Screen.width - 150f &&
+                    (t.position.y < 340f || t.position.y > Screen.height - 65f);
+                if (onRightHud) continue;
                 if (t.phase == TouchPhase.Began) { lookFinger=t.fingerId; lastLook=t.position; }
                 if (t.fingerId == lookFinger && t.phase == TouchPhase.Moved)
                 {
@@ -410,12 +419,13 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
         }
     }
 
-    public void CollectScrap() { Show("Scrap collected"); }
+    public void CollectScrap() { systems.AddLoot(false); Show("Scrap collected"); }
 
     public void CollectFood()
     {
         hunger = Mathf.Min(100,hunger+22);
         thirst = Mathf.Min(100,thirst+18);
+        systems.AddLoot(true);
         Show("Rations collected");
     }
 
@@ -443,12 +453,13 @@ public sealed class WastelandSurvivorRuntime : MonoBehaviour
         GUI.skin.label.fontSize = Mathf.Clamp(Screen.width/42, 14, 22);
         GUI.skin.button.fontSize = Mathf.Clamp(Screen.width/48, 13, 20);
         GUI.color = new Color(.06f,.07f,.065f,.82f);
-        GUI.Box(new Rect(12,Screen.height-124,190,108),"");
+        GUI.Box(new Rect(12,70,190,132),"");
         GUI.color = Color.white;
-        GUI.Label(new Rect(22,Screen.height-116,180,25),"HEALTH  "+Mathf.CeilToInt(health));
-        GUI.Label(new Rect(22,Screen.height-90,180,25),"FOOD      "+Mathf.CeilToInt(hunger));
-        GUI.Label(new Rect(22,Screen.height-64,180,25),"WATER   "+Mathf.CeilToInt(thirst));
-        GUI.Label(new Rect(22,Screen.height-38,180,25),"AMMO     "+ammo);
+        GUI.Label(new Rect(22,76,180,25),"HEALTH  "+Mathf.CeilToInt(health));
+        GUI.Label(new Rect(22,101,180,25),"FOOD      "+Mathf.CeilToInt(hunger));
+        GUI.Label(new Rect(22,126,180,25),"WATER   "+Mathf.CeilToInt(thirst));
+        GUI.Label(new Rect(22,151,180,25),"AMMO     "+ammo);
+        GUI.Label(new Rect(22,176,180,25),"SCRAP   "+scrap);
         float x=Screen.width-126, y=Screen.height-250;
         if (GUI.Button(new Rect(x,y,112,52),"FIRE")) Attack();
         if (GUI.Button(new Rect(x,y+58,112,46),"EAT")) UseFood();

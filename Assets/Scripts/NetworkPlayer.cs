@@ -7,6 +7,7 @@ public class NetworkPlayer : NetworkBehaviour
     public NetworkVariable<int> Health = new(100);
     public NetworkVariable<float> Hunger = new(100f);
     public NetworkVariable<float> Thirst = new(100f);
+    public NetworkVariable<int> Scrap = new(0);
     float survivalClock;
     CharacterController motor;
     Transform camPivot;
@@ -18,6 +19,8 @@ public class NetworkPlayer : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         motor = GetComponent<CharacterController>();
+        var previewCamera = GameObject.Find("World Preview Camera");
+        if (previewCamera != null) Destroy(previewCamera);
         if (!IsOwner) return;
         var cam = new GameObject("Local Player Camera");
         playerCamera = cam.AddComponent<Camera>();
@@ -46,8 +49,10 @@ public class NetworkPlayer : NetworkBehaviour
         float h = Input.GetAxisRaw("Horizontal") + WastelandBootstrap.MoveInput.x;
         float v = Input.GetAxisRaw("Vertical") + WastelandBootstrap.MoveInput.y;
         Vector2 move = Vector2.ClampMagnitude(new Vector2(h, v), 1f);
-        yaw += Input.GetAxis("Mouse X") * 2.4f + WastelandBootstrap.LookInput.x;
-        pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * 2f - WastelandBootstrap.LookInput.y, -25f, 55f);
+        Vector2 lookDelta = WastelandBootstrap.LookInput;
+        yaw += Input.GetAxis("Mouse X") * 2.4f + lookDelta.x;
+        pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * 2f - lookDelta.y, -25f, 55f);
+        WastelandBootstrap.LookInput = Vector2.zero;
         Vector3 forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
         Vector3 right = Quaternion.Euler(0, yaw, 0) * Vector3.right;
         Vector3 velocity = (forward * move.y + right * move.x) * 5.2f;
@@ -65,7 +70,8 @@ public class NetworkPlayer : NetworkBehaviour
         {
             attackCooldown = .55f;
             WastelandBootstrap.AttackPressed = false;
-            AttackServerRpc(transform.position + transform.forward * 1.5f, transform.forward);
+            Vector3 aim = playerCamera ? playerCamera.transform.forward : transform.forward;
+            AttackServerRpc(aim);
         }
         UpdateCamera();
     }
@@ -82,13 +88,15 @@ public class NetworkPlayer : NetworkBehaviour
     }
 
     [ServerRpc]
-    void AttackServerRpc(Vector3 point, Vector3 direction)
+    void AttackServerRpc(Vector3 direction)
     {
-        foreach (var enemy in FindObjectsByType<WastelandEnemy>(FindObjectsSortMode.None))
+        if (Health.Value <= 0 || direction.sqrMagnitude < .01f) return;
+        Vector3 origin = transform.position + Vector3.up * 1.4f;
+        RaycastHit hit;
+        if (Physics.Raycast(origin, direction.normalized, out hit, 40f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
-            Vector3 delta = enemy.transform.position - transform.position;
-            if (delta.magnitude < 2.8f && Vector3.Dot(transform.forward, delta.normalized) > .1f)
-                enemy.Damage(35);
+            var enemy = hit.collider.GetComponentInParent<WastelandEnemy>();
+            if (enemy != null) enemy.Damage(35);
         }
     }
 

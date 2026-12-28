@@ -10,6 +10,10 @@ public class LootCrate : NetworkBehaviour
         if (other.GetComponent<NetworkPlayer>() != null)
         {
             Supplies.Value = 0;
+            var player = other.GetComponent<NetworkPlayer>();
+            player.Scrap.Value += 5;
+            player.Hunger.Value = Mathf.Min(100f, player.Hunger.Value + 18f);
+            player.Thirst.Value = Mathf.Min(100f, player.Thirst.Value + 18f);
             GetComponent<NetworkObject>().Despawn(true);
         }
     }
