@@ -1,31 +1,23 @@
-# Wasteland Co-op — Unity Android prototype
+# WASTELAND — Android survival build
 
-A Unity 6 URP starter for a post-apocalyptic co-op survival game. The current vertical slice creates a procedural ruined-city map, a survivor controller, first/third-person camera switching, AI pursuers, collectible supply crates, and a basic Netcode for GameObjects host/client session flow.
+This repository contains the original Unity prototype and a Godot 4.4.1 Android build path under `GodotGame/`.
 
-## Engine
-- Unity 6 (6000.0.35f1)
-- Universal Render Pipeline
-- Netcode for GameObjects 2.7.0 + Unity Transport 2.5.0
+## Current playable slice
+- Third-person survivor movement with touch controls and keyboard fallback.
+- Explore an abandoned valley with licensed CC0 environment models.
+- Collect food, water and medical supplies from crates.
+- Manage health, hunger, thirst and sprint stamina.
+- Avoid roaming infected and reach the extraction beacon after collecting five supplies.
+- Solo mode and direct-IP LAN host/join prototype (same Wi-Fi network).
 
-## Current prototype features
-- Runtime-generated ruined city, road, concrete blocks, trees, safehouse, fog and directional lighting.
-- Mobile-friendly on-screen movement and attack controls; keyboard/mouse fallback for editor testing.
-- First-person / third-person camera toggle.
-- Server-controlled AI enemies and supply crate spawning.
-- Host/client session menu using Unity Transport on port 7777.
+## Android APK
+GitHub Actions workflow: **Build WASTELAND Android APK**. Run it manually from Actions or push changes under `GodotGame/` or the licensed model folder. The workflow stages the existing CC0 GLB models, imports the Godot project, runs a headless smoke test, exports an ARM64 debug APK and uploads it as an artifact.
 
-## Important networking limitation
-This first pass uses direct Unity Transport host/client addressing. It is suitable as a LAN prototype; it is **not** yet a public internet matchmaking service. Internet co-op needs Relay/Lobby configuration, connection recovery, and device testing. Do not expose port 7777 publicly without appropriate network/security configuration.
+## Honest multiplayer scope
+The included multiplayer is direct-IP LAN networking, not public matchmaking. It needs two devices on the same Wi-Fi network and the host's local IP address. Public internet matchmaking needs a relay/lobby service and additional testing.
 
-## Open and run
-1. Open this folder in Unity Hub using Unity 6.0.35f1 or a compatible Unity 6 release.
-2. Allow Package Manager to resolve the packages.
-3. Open any empty scene and press Play. The runtime bootstrap creates the world and menu automatically.
-4. On one device choose **HOST GAME**. On another device on the same network, enter the host's local IPv4 address and choose **JOIN GAME**.
-5. For Android, install Android Build Support (SDK, NDK and OpenJDK) through Unity Hub, switch platform to Android, then build an APK.
+## Assets
+The GLB models are from Kenney's Tiny Game Engine asset collection and are licensed CC0 1.0 Universal. See `GodotGame/models/ASSET_LICENSE.txt` in the CI-staged project or the original license file under `Assets/StreamingAssets/WastelandModels/`.
 
-## Current limitations / honest status
-This is a code-first playable prototype foundation, not a finished commercial-quality game. It currently uses procedural placeholder geometry rather than scanned character/environment assets, has basic enemy behavior, and has not been compiled or tested on a physical Android device in this environment. The Android APK and internet Relay matchmaking are not included yet. The next production pass should replace placeholders with optimized character/environment assets, add animation controllers, inventory/crafting, sound, save data, and Relay/Lobby networking.
-
-## Performance direction
-Target scalable URP settings, baked lighting for static structures, GPU instancing for foliage, pooled enemies/loot, LODs and reduced shadow distance on mid-range Android devices.
+## Build status
+An APK is considered ready only after the GitHub Actions Android export succeeds and the APK artifact is present. A successful export is not a substitute for physical-device playtesting.
