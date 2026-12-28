@@ -73,11 +73,11 @@ jobs:
 
       - name: Export ARM64 Android APK
         run: |
-          mkdir -p build
-          Godot_v4.4.1-stable_linux.x86_64 --headless --path GodotGame --export-debug "Android" build/WASTELAND-debug.apk
-          test -s build/WASTELAND-debug.apk
-          file build/WASTELAND-debug.apk
-          sha256sum build/WASTELAND-debug.apk
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          Godot_v4.4.1-stable_linux.x86_64 --headless --path GodotGame --export-debug "Android" "$GITHUB_WORKSPACE/build/WASTELAND-debug.apk"
+          test -s "$GITHUB_WORKSPACE/build/WASTELAND-debug.apk"
+          file "$GITHUB_WORKSPACE/build/WASTELAND-debug.apk"
+          sha256sum "$GITHUB_WORKSPACE/build/WASTELAND-debug.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
