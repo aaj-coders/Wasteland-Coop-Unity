@@ -50,10 +50,6 @@ public class WastelandBootstrap : MonoBehaviour
     {
         var ground = Mat(new Color(.22f,.25f,.20f), 0, .12f);
         var asphalt = Mat(new Color(.09f,.10f,.10f), .05f, .2f);
-        var concrete = Mat(new Color(.36f,.36f,.33f), .08f, .24f);
-        var rust = Mat(new Color(.30f,.16f,.09f), .45f, .35f);
-        var glass = Mat(new Color(.08f,.18f,.19f), .65f, .8f);
-        var foliage = Mat(new Color(.12f,.20f,.12f), 0, .18f);
         var sky = new GameObject("Overcast Sky Light");
         var light = sky.AddComponent<Light>(); light.type = LightType.Directional; light.intensity = 1.1f;
         light.color = new Color(1f,.88f,.72f); sky.transform.rotation = Quaternion.Euler(42,-28,0);

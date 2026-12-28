@@ -163,40 +163,6 @@ public sealed class WastelandRuntimeSystems : MonoBehaviour
         RenderSettings.ambientGroundColor = new Color(.08f,.075f,.065f);
     }
 
-    void BuildWreck(Vector3 p, float yaw)
-    {
-        var root = new GameObject("Abandoned vehicle");
-        root.transform.position = p + Vector3.up * .65f;
-        root.transform.rotation = Quaternion.Euler(Random.Range(-4,4), yaw, Random.Range(-7,7));
-        Part(root.transform, PrimitiveType.Cube, new Vector3(0,0,0), new Vector3(2.2f,.72f,4.1f), rustMat);
-        Part(root.transform, PrimitiveType.Cube, new Vector3(0,.63f,-.25f), new Vector3(1.75f,.72f,1.85f), concreteMat);
-        for (int x=-1; x<=1; x+=2)
-        for (int z=-1; z<=1; z+=2)
-        {
-            var wheel = Part(root.transform, PrimitiveType.Cylinder, new Vector3(x*1.08f,-.28f,z*1.3f), new Vector3(.72f,.28f,.72f), roadMat);
-            wheel.transform.localRotation = Quaternion.Euler(0,0,90);
-        }
-    }
-
-    void BuildTree(Vector3 p, float scale)
-    {
-        var root = new GameObject("Dead wasteland tree");
-        root.transform.position = p;
-        var trunk = Part(root.transform, PrimitiveType.Cylinder, Vector3.up*1.25f*scale, new Vector3(.24f,1.35f,.24f)*scale, rustMat);
-        trunk.transform.rotation = Quaternion.Euler(Random.Range(-9,9),0,Random.Range(-13,13));
-        for (int b=0;b<4;b++)
-        {
-            var branch = Part(root.transform, PrimitiveType.Cylinder, Vector3.up*(2.1f+b*.18f)*scale + new Vector3((b%2==0?1:-1)*.48f,0,0)*scale,
-                new Vector3(.11f,.82f,.11f)*scale, rustMat);
-            branch.transform.rotation = Quaternion.Euler(0,0,(b%2==0?-1:1)*48);
-        }
-        for (int k=0;k<3;k++)
-        {
-            var canopy = Part(root.transform, PrimitiveType.Sphere, new Vector3(Random.Range(-.8f,.8f),2.8f+Random.Range(-.25f,.5f),Random.Range(-.7f,.7f))*scale,
-                Vector3.one*Random.Range(.55f,1.05f)*scale, leafMat);
-        }
-    }
-
     void BuildSurvivorVisual(GameObject player)
     {
         if(player.transform.Find("Survivor Visual")!=null) return;
